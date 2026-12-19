@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { allDataQuery, deliveryRows, deliverySummary, logsFor, markDelivered, markMeals, skipsFor, unmarkMeal } from "@/lib/data";
-import { addDays, formatDate, mealKey, todayISO, type DayMealStatus } from "@/lib/schedule";
+import { addDays, formatDate, mealKey, MEALS, todayISO, type DayMealStatus } from "@/lib/schedule";
 
 export const Route = createFileRoute("/status")({
   head: () => ({ meta: [
@@ -31,7 +31,14 @@ function DeliveryStatus() {
   const [busy, setBusy] = useState(false);
   const rows = data ? deliveryRows(data, date) : [];
   const summary = data ? deliverySummary(data, date) : null;
-  const clients = data?.clients.filter((c) => rows.some((r) => r.client.id === c.id) && [c.name, c.code, c.phone].some((s) => s.toLowerCase().includes(q.toLowerCase()))) ?? [];
+  const query = q.trim().toLowerCase();
+  const filteredRows = query
+    ? rows.filter((r) => [r.client.name, r.client.code, r.client.phone].some((s) => s.toLowerCase().includes(query)))
+    : rows;
+  const mealGroups = MEALS.map(({ name }) => ({
+    meal: name,
+    rows: filteredRows.filter((r) => r.meal === name),
+  })).filter((g) => g.rows.length > 0);
 
   const update = async (row: (typeof rows)[number], action: "deliver" | "skip" | "reject" | "undo") => {
     if (!data || busy) return;
@@ -73,26 +80,54 @@ function DeliveryStatus() {
         ].map(([label, value]) => <div key={label} className="border-b py-3"><dt className="text-xs text-muted-foreground">{label}</dt><dd className="mt-1 text-2xl font-bold tabular-nums">{value}</dd></div>)}
       </dl>}
       <Input aria-label="Search clients" placeholder="Search ID, name or mobile" value={q} onChange={(e) => setQ(e.target.value)} className="bg-card" />
-      {data && clients.length === 0 && <p className="py-6 text-muted-foreground">No client orders for this date.</p>}
-      {clients.map((c) => <section key={c.id} className="rounded-lg border bg-card p-4 shadow-sm" aria-label={`${c.code} ${c.name} orders`}>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <Link to="/clients/$id" params={{ id: c.id }} className="min-w-0 break-words font-semibold hover:underline">{c.name} <span className="font-mono text-xs text-muted-foreground">{c.code}</span></Link>
-          <span className="text-xs font-semibold text-primary">Active</span>
-        </div>
-        <div className="divide-y">
-          {rows.filter((r) => r.client.id === c.id).map((row) => <div key={`${row.sub.id}-${row.meal}`} className="space-y-3 py-3" aria-label={`${row.meal} order`}>
-            <div className="flex items-start justify-between gap-2">
-              <div><p className="font-medium">{row.meal}</p><p className="text-xs capitalize text-muted-foreground">{row.sub.type} · {row.sub.meals.find((m) => m.meal === row.meal)?.time}{row.carry ? " · Carried forward" : ""}</p></div>
-              <span className={`shrink-0 rounded px-2 py-1 text-xs font-semibold ${COLOR[row.status]}`}>{LABEL[row.status]}</span>
+      {data && mealGroups.length === 0 && <p className="py-6 text-muted-foreground">No client orders for this date.</p>}
+      {mealGroups.map((group) => (
+        <section key={group.meal} className="rounded-lg border bg-card p-4 shadow-sm" aria-label={`${group.meal} orders`}>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b pb-2.5">
+            <div className="flex items-center gap-2.5">
+              <h3 className="font-serif text-lg font-bold">{group.meal}</h3>
+              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-semibold text-foreground">
+                {group.rows.length} {group.rows.length === 1 ? "box" : "boxes"}
+              </span>
             </div>
-            {row.status === "upcoming" ? <div className="grid grid-cols-3 gap-2">
-              <Button size="sm" disabled={busy} onClick={() => update(row, "deliver")}><Check />Delivered</Button>
-              <Button size="sm" variant="outline" disabled={busy} onClick={() => update(row, "skip")}><Ban />Skip</Button>
-              <Button size="sm" variant="destructive" disabled={busy} onClick={() => update(row, "reject")}><X />Reject</Button>
-            </div> : <Button size="sm" variant="outline" disabled={busy} onClick={() => update(row, "undo")}><RotateCcw />Undo {LABEL[row.status].toLowerCase()}</Button>}
-          </div>)}
-        </div>
-      </section>)}
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+              <span>Delivered {group.rows.filter((r) => r.status === "delivered").length}</span>
+              <span>· Pending {group.rows.filter((r) => r.status === "upcoming").length}</span>
+              <span>· Skipped {group.rows.filter((r) => r.status === "skipped").length}</span>
+              <span>· Rejected {group.rows.filter((r) => r.status === "rejected").length}</span>
+            </div>
+          </div>
+          <div className="divide-y">
+            {group.rows.map((row) => {
+              const mealTime = row.sub.meals.find((m) => m.meal === row.meal)?.time;
+              return (
+                <div key={`${row.sub.id}-${row.meal}`} className="space-y-3 py-3" aria-label={`${row.client.code} ${row.meal} order`}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <Link to="/clients/$id" params={{ id: row.client.id }} className="min-w-0 break-words font-semibold hover:underline">
+                        {row.client.name} <span className="font-mono text-xs text-muted-foreground">{row.client.code}</span>
+                      </Link>
+                      <p className="text-xs capitalize text-muted-foreground">
+                        {row.meal} · {row.sub.type}{mealTime ? ` · ${mealTime}` : ""}{row.carry ? " · Carried forward" : ""}
+                      </p>
+                    </div>
+                    <span className={`shrink-0 rounded px-2 py-1 text-xs font-semibold ${COLOR[row.status]}`}>{LABEL[row.status]}</span>
+                  </div>
+                  {row.status === "upcoming" ? (
+                    <div className="grid grid-cols-3 gap-2">
+                      <Button size="sm" disabled={busy} onClick={() => update(row, "deliver")}><Check />Delivered</Button>
+                      <Button size="sm" variant="outline" disabled={busy} onClick={() => update(row, "skip")}><Ban />Skip</Button>
+                      <Button size="sm" variant="destructive" disabled={busy} onClick={() => update(row, "reject")}><X />Reject</Button>
+                    </div>
+                  ) : (
+                    <Button size="sm" variant="outline" disabled={busy} onClick={() => update(row, "undo")}><RotateCcw />Undo {LABEL[row.status].toLowerCase()}</Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      ))}
     </div>
   );
 }
