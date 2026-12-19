@@ -199,6 +199,9 @@ export function cloneFixed3DayMenu(src: Fixed3DayMenu = DEFAULT_FIXED_3DAY_MENU)
   };
 }
 
+/** @deprecated Alias kept only for hot-reloaded modules referencing the old symbol name. */
+export const FIXED_3DAY_MASTER_MENU = DEFAULT_FIXED_3DAY_MENU;
+
 /** Build default 3-day rotating schedule from the live Fixed Menu for the selected meal slots. */
 export function buildDefault3DayMenu(
   selectedMeals: MealName[],
