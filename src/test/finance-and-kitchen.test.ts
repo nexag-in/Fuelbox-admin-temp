@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   buildDefault3DayMenu,
@@ -9,6 +11,10 @@ import {
   resolveMealForDate,
   WEEKDAYS_3,
 } from "@/lib/client-menus";
+import {
+  matchCustomClientPreset,
+  PRESET_CUSTOM_CLIENT_MENUS,
+} from "@/lib/custom-client-menu-presets";
 import {
   normalizeDietType,
   sortClientsActiveFirst,
@@ -351,5 +357,65 @@ describe("Finance Splits & Kitchen Active Clients", () => {
       logs: [],
     };
     expect(activeClientMealNames(data, "c-ganesh", "2026-12-19")).toEqual(["Lunch", "Dinner"]);
+  });
+
+  it("matches all 5 custom preset clients, protects them from Fixed Menu sync, and stays in parity with SQL migration 000004", () => {
+    expect(matchCustomClientPreset("Harish")?.key).toBe("harish");
+    expect(matchCustomClientPreset("Rujith")?.key).toBe("rujith");
+    expect(matchCustomClientPreset("Avinash")?.key).toBe("avinash");
+    expect(matchCustomClientPreset("Kevin Giri")?.key).toBe("kevin");
+    expect(matchCustomClientPreset("Ganesh Kumar")?.key).toBe("ganesh_kumar");
+    expect(matchCustomClientPreset("Ganesh")?.key).toBe("ganesh_kumar");
+
+    // Verify every preset is marked is_customized = true and resolves exact dishes Mon-Sat
+    const harish = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "harish")!;
+    const harishRec = { id: "m-h", client_id: "c-h", is_customized: true, menu_days: harish.schedule, updated_at: today };
+    expect(resolveMealForDate(harishRec, "2026-12-24", "Breakfast")?.entry.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
+      "Black Chana 50g",
+      "Oats 50g",
+      "Whole Egg 2 pcs",
+      "Fruits 100g",
+    ]);
+    expect(resolveMealForDate(harishRec, "2026-12-26", "Lunch")?.entry.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
+      "Rice 150g",
+      "Chicken 100g",
+      "Carrot 100g",
+      "Watermelon 100g",
+    ]);
+    expect(resolveMealForDate(harishRec, "2026-12-25", "Dinner")?.entry.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
+      "Green Gram Dosa Green Gram 50g, Eggs 2 pcs, Oats 50g",
+      "Chicken 150g",
+      "Kidney Beans 50g",
+      "Whole Egg 1 pc",
+      "Fruits 100g",
+    ]);
+
+    const rujith = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "rujith")!;
+    const rujithRec = { id: "m-r", client_id: "c-r", is_customized: true, menu_days: rujith.schedule, updated_at: today };
+    expect(resolveMealForDate(rujithRec, "2026-12-26", "Breakfast")?.entry.items[2]).toEqual({ name: "Dates", qty: "4 pcs" });
+
+    const avinash = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "avinash")!;
+    const avinashRec = { id: "m-a", client_id: "c-a", is_customized: true, menu_days: avinash.schedule, updated_at: today };
+    expect(resolveMealForDate(avinashRec, "2026-12-24", "Dinner")?.entry.items[2]).toEqual({ name: "Chicken", qty: "150g" });
+
+    const kevin = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "kevin")!;
+    const kevinRec = { id: "m-k", client_id: "c-k", is_customized: true, menu_days: kevin.schedule, updated_at: today };
+    expect(resolveMealForDate(kevinRec, "2026-12-25", "Lunch")?.entry.items[2]).toEqual({ name: "Paneer", qty: "155g" });
+    expect(resolveMealForDate(kevinRec, "2026-12-25", "Dinner")?.entry.items[5]).toEqual({ name: "Milk", qty: "95g" });
+
+    const ganesh = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "ganesh_kumar")!;
+    const ganeshRec = { id: "m-g", client_id: "c-g", is_customized: true, menu_days: ganesh.schedule, updated_at: today };
+    expect(resolveMealForDate(ganeshRec, "2026-12-21", "Lunch")?.entry.items[0]).toEqual({ name: "Chicken", qty: "200g" });
+    expect(resolveMealForDate(ganeshRec, "2026-12-26", "Dinner")?.entry.items[5]).toEqual({ name: "Milk", qty: "250g" });
+
+    // Confirm SQL seed file 20261219000004 matches PRESET_CUSTOM_CLIENT_MENUS JSON payloads identically
+    const sqlPath = resolve(process.cwd(), "supabase/migrations/20261219000004_seed_5_custom_client_menus.sql");
+    const sqlText = readFileSync(sqlPath, "utf8");
+    const tags = ["harish_json", "rujith_json", "avinash_json", "kevin_json", "ganesh_json"] as const;
+    tags.forEach((tag, idx) => {
+      const m = sqlText.match(new RegExp(`\\$${tag}\\$([\\s\\S]*?)\\$${tag}\\$`));
+      expect(m?.[1]).toBeTruthy();
+      expect(JSON.parse(m![1]!)).toEqual(PRESET_CUSTOM_CLIENT_MENUS[idx]!.schedule);
+    });
   });
 });

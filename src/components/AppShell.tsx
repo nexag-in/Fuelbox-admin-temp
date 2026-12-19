@@ -21,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { useSyncPresetCustomMenusOnce } from "@/lib/custom-client-menu-presets";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -48,6 +49,7 @@ const FINANCE_NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  useSyncPresetCustomMenusOnce();
   return (
     <div className="min-h-screen">
       <div className="bg-wine text-wine-foreground">
