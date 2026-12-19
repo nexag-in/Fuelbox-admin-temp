@@ -1,5 +1,5 @@
-import { clientStatus, type AllData } from "./data";
-import { todayISO } from "./schedule";
+import { clientStatus, subStatus, type AllData } from "./data";
+import { todayISO, type MealName } from "./schedule";
 
 export type FinAccount = "product" | "profit" | "food";
 
@@ -100,6 +100,32 @@ export function paymentStatus(total: number, received: number) {
 
 export function totalBoxes(days: number, mealCount: number) {
   return days * mealCount;
+}
+
+/** Collect ALL currently active meal slots across all non-converted active subscriptions for a client. */
+export function activeClientMealNames(
+  data: AllData,
+  clientId: string,
+  on = todayISO()
+): MealName[] {
+  const activeSubs = data.subs.filter(
+    (s) =>
+      s.client_id === clientId &&
+      s.status !== "converted" &&
+      subStatus(s, on) === "active"
+  );
+  const subs = activeSubs.length
+    ? activeSubs
+    : data.subs.filter(
+        (s) => s.client_id === clientId && s.status !== "converted"
+      );
+  const set = new Set<MealName>();
+  for (const s of subs) {
+    for (const m of s.meals) set.add(m.meal);
+  }
+  return (["Breakfast", "Lunch", "Dinner"] as MealName[]).filter((m) =>
+    set.has(m)
+  );
 }
 
 /** Strict filter matching the existing Clients Dashboard: only clients currently Active (excluding paused/inactive, expired/ended, completed, or not-yet-started upcoming). */

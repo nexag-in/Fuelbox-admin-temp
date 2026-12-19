@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   Banknote,
   Box,
-  Clock,
   Layers,
   Package,
   PiggyBank,
@@ -66,10 +65,6 @@ function FinanceOverviewPage() {
 
   const today = todayISO();
   const activeClients = clientData ? getActiveClients(clientData, today) : [];
-  const outstanding = (clientData?.payments ?? []).reduce(
-    (s, x) => s + Math.max(Number(x.balance_amount), 0),
-    0
-  );
   const totalBoxes = activeAllocs.reduce((s, x) => s + Number(x.boxes || 0), 0);
 
   return (
@@ -109,12 +104,6 @@ function FinanceOverviewPage() {
           label="Business Expenses"
           value={rupee(activeExps.reduce((s, e) => s + Number(e.amount), 0))}
           icon={Receipt}
-        />
-        <StatCard
-          tone="warn"
-          label="Client Outstanding"
-          value={rupee(outstanding)}
-          icon={Clock}
         />
         <StatCard
           label="Trial Payments"

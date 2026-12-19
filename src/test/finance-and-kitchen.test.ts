@@ -16,7 +16,7 @@ import {
 } from "@/lib/data";
 import { computeAccountSummary } from "@/lib/finance-data";
 import type { FinanceData } from "@/lib/finance-data";
-import { getActiveClients } from "@/lib/finance-utils";
+import { activeClientMealNames, getActiveClients } from "@/lib/finance-utils";
 
 describe("Finance Splits & Kitchen Active Clients", () => {
   const today = "2026-12-19"; // Saturday
@@ -333,5 +333,23 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     // Adding a meal slot later auto-hydrates it from Fixed Menu
     const upgraded = hydrateScheduleForMeals(threeDay, ["Breakfast", "Lunch", "Dinner"], editedFixed);
     expect(upgraded.days.Monday?.Breakfast?.items[0]?.name).toBe("Black Chana");
+  });
+
+  it("collects ALL active meal slots across separate active subscriptions for Finance client labels (e.g. Lunch + Dinner)", () => {
+    const data: AllData = {
+      clients: [
+        { id: "c-ganesh", code: "TFBC035", name: "Ganesh", phone: "7708255340", address: "Peelamedu", status: "active", created_at: "2026-12-09" },
+      ],
+      subs: [
+        { id: "s-lunch", client_id: "c-ganesh", type: "package", goal: "Weight Loss", meals: [{ meal: "Lunch", time: "12" }], schedule: "mon_to_sat", start_date: "2026-12-09", duration_days: 26, end_date: "2027-01-07", status: "active", created_at: "2026-12-17T16:32:03Z" },
+        { id: "s-dinner", client_id: "c-ganesh", type: "package", goal: "Weight Loss", meals: [{ meal: "Dinner", time: "7" }], schedule: "mon_to_sat", start_date: "2026-12-09", duration_days: 26, end_date: "2027-01-08", status: "active", created_at: "2026-12-17T16:32:05Z" },
+      ],
+      skips: [],
+      payments: [],
+      entries: [],
+      audit: [],
+      logs: [],
+    };
+    expect(activeClientMealNames(data, "c-ganesh", "2026-12-19")).toEqual(["Lunch", "Dinner"]);
   });
 });

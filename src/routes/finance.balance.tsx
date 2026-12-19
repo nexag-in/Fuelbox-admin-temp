@@ -3,8 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { allDataQuery, currentSub } from "@/lib/data";
-import { getActiveClients, rupee } from "@/lib/finance-utils";
+import { allDataQuery } from "@/lib/data";
+import { activeClientMealNames, getActiveClients, rupee } from "@/lib/finance-utils";
 import { todayISO } from "@/lib/schedule";
 import { cn } from "@/lib/utils";
 import {
@@ -29,23 +29,21 @@ function BalancePage() {
   const today = todayISO();
 
   const activeClients = clientData ? getActiveClients(clientData, today) : [];
+  const finAllocs = (fin?.allocations ?? []).filter(
+    (a) => a.status === "active" && a.active
+  );
   const list = activeClients
     .map((c) => {
-      const pays = (clientData?.payments ?? []).filter(
-        (p) => p.client_id === c.id
-      );
-      const balance = pays.reduce((s, p) => s + Number(p.balance_amount), 0);
-      const paid = pays.reduce((s, p) => s + Number(p.paid_amount), 0);
-      const total = pays.reduce((s, p) => s + Number(p.total_amount), 0);
-      const sub = currentSub(clientData!, c.id);
-      return { client: c, sub, balance, paid, total };
+      const meals = clientData ? activeClientMealNames(clientData, c.id, today) : [];
+      const allocs = finAllocs.filter((a) => a.client_id === c.id);
+      const finPaid = allocs.reduce((s, a) => s + Number(a.paid_amount), 0);
+      const balEntries = allocs.filter((a) => a.kind === "balance").length;
+      return { client: c, meals, finPaid, entryCount: allocs.length, balEntries };
     })
-    .filter(
-      (x) =>
-        x.balance > 0 &&
-        `${x.client.name} ${x.client.code} ${x.client.phone}`
-          .toLowerCase()
-          .includes(q.toLowerCase())
+    .filter((x) =>
+      `${x.client.name} ${x.client.code} ${x.client.phone}`
+        .toLowerCase()
+        .includes(q.toLowerCase())
     );
 
   const selected = list.find((x) => x.client.id === sel);
@@ -54,7 +52,7 @@ function BalancePage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Balance Payment"
-        subtitle="Active clients with outstanding balance. Enter Paid Amount and manual split amounts below."
+        subtitle="Select an active client to record a Balance manual split entry inside Finance (completely separate from Clients tab payments)."
       />
       <SchemaSetupNotice needsSchemaSetup={fin?.needsSchemaSetup} />
 
@@ -78,25 +76,22 @@ function BalancePage() {
                 <div className="flex justify-between gap-2">
                   <span className="font-semibold">{item.client.name}</span>
                   <StatusBadge
-                    status={
-                      item.paid > 0 ? "Partially Paid" : "Pending"
-                    }
+                    status={item.finPaid > 0 ? "Paid" : "No Entry"}
                   />
                 </div>
                 <div className="mt-1 text-xs text-muted-foreground">
                   {item.client.code} · {item.client.phone}
-                  {item.sub
-                    ? ` · ${item.sub.meals.map((m) => m.meal).join(" + ")}`
-                    : ""}
+                  {item.meals.length ? ` · ${item.meals.join(" + ")}` : ""}
                 </div>
-                <div className="mt-1 text-sm">
-                  Balance{" "}
-                  <b className="text-destructive">{rupee(item.balance)}</b>
+                <div className="mt-1 text-xs text-muted-foreground">
+                  Finance Recorded:{" "}
+                  <b className="text-foreground">{rupee(item.finPaid)}</b>
+                  {item.entryCount > 0 ? ` (${item.entryCount} entries)` : ""}
                 </div>
               </button>
             ))}
             {!list.length && (
-              <Empty>No active clients with outstanding balance.</Empty>
+              <Empty>No active clients found.</Empty>
             )}
           </div>
         </Card>

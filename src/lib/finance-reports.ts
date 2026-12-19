@@ -290,15 +290,11 @@ export const clientPlanCols: Col[] = [
   { header: "Days", key: "duration_days", type: "number" },
   { header: "Start Date", key: "start_date", type: "date" },
   { header: "End Date", key: "end_date", type: "date" },
-  { header: "Package Amount", key: "total_amount", type: "money", width: 18 },
-  { header: "Paid Amount", key: "paid_amount", type: "money", width: 16 },
-  { header: "Balance", key: "balance_amount", type: "money", width: 16 },
 ];
 
 export function clientPlanRows(data: AllData) {
   return data.subs.map((s) => {
     const c = data.clients.find((x) => x.id === s.client_id);
-    const p = data.payments.find((x) => x.subscription_id === s.id);
     return {
       code: c?.code ?? "",
       name: c?.name ?? "",
@@ -308,9 +304,6 @@ export function clientPlanRows(data: AllData) {
       duration_days: s.duration_days,
       start_date: s.start_date,
       end_date: s.end_date,
-      total_amount: p?.total_amount ?? 0,
-      paid_amount: p?.paid_amount ?? 0,
-      balance_amount: p?.balance_amount ?? 0,
     };
   });
 }

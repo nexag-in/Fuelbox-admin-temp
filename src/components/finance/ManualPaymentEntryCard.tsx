@@ -13,9 +13,10 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Field } from "./FinanceUi";
-import { currentSub, type AllData } from "@/lib/data";
+import { type AllData } from "@/lib/data";
 import { todayISO } from "@/lib/schedule";
 import {
+  activeClientMealNames,
   getActiveClients,
   PAYMENT_METHODS,
   rupee,
@@ -64,9 +65,6 @@ export function ManualPaymentEntryCard({
   const [busy, setBusy] = useState(false);
 
   const selectedClient = activeClients.find((c) => c.id === clientId) ?? null;
-  const activeSub = selectedClient
-    ? currentSub(clientData, selectedClient.id)
-    : undefined;
 
   const numPaid = Number(paidAmount) || 0;
   const numProduct = Number(productAmount) || 0;
@@ -104,7 +102,7 @@ export function ManualPaymentEntryCard({
           clientName: selectedClient.name,
           clientCode: selectedClient.code,
           clientPhone: selectedClient.phone,
-          subscriptionId: activeSub?.id ?? null,
+          subscriptionId: null,
           paymentId: null,
           kind,
           boxes: boxes === "" ? 0 : Number(boxes) || 0,
@@ -168,13 +166,11 @@ export function ManualPaymentEntryCard({
                     </SelectItem>
                   ) : (
                     activeClients.map((c) => {
-                      const s = currentSub(clientData, c.id);
+                      const meals = activeClientMealNames(clientData, c.id, today);
                       return (
                         <SelectItem key={c.id} value={c.id}>
                           {c.name} ({c.code}
-                          {s
-                            ? ` · ${s.meals.map((m) => m.meal).join(" + ")}`
-                            : ""}
+                          {meals.length ? ` · ${meals.join(" + ")}` : ""}
                           )
                         </SelectItem>
                       );
