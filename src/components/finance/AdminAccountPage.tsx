@@ -15,7 +15,7 @@ import {
   ExpenseHistory,
 } from "./AccountViews";
 import { ExpenseForm } from "./ExpenseForm";
-import { SchemaSetupNotice } from "./FinanceUi";
+import { FinancePeriodBar, SchemaSetupNotice, useFinanceDateFilter } from "./FinanceUi";
 import { rupee, type FinAccount } from "@/lib/finance-utils";
 import {
   computeAccountSummary,
@@ -26,7 +26,8 @@ import {
 
 export function AdminAccountPage({ account }: { account: FinAccount }) {
   const { data: fin } = useFinanceData();
-  const s = computeAccountSummary(fin, account);
+  const [filter, setFilter] = useFinanceDateFilter("all");
+  const s = computeAccountSummary(fin, account, filter);
   const [ob, setOb] = useState("");
   const [busy, setBusy] = useState(false);
   const invalidate = useInvalidateFinance();
@@ -54,18 +55,22 @@ export function AdminAccountPage({ account }: { account: FinAccount }) {
     <div className="mx-auto max-w-6xl">
       <SchemaSetupNotice needsSchemaSetup={fin?.needsSchemaSetup} />
       <Tabs defaultValue="dash">
-        <TabsList className="mb-4 flex-wrap">
-          <TabsTrigger value="dash">Dashboard</TabsTrigger>
-          <TabsTrigger value="history">Transactions</TabsTrigger>
-          <TabsTrigger value="add">Add Expense</TabsTrigger>
-          <TabsTrigger value="excel">Excel</TabsTrigger>
-        </TabsList>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+          <TabsList className="flex-wrap">
+            <TabsTrigger value="dash">Dashboard</TabsTrigger>
+            <TabsTrigger value="history">Transactions</TabsTrigger>
+            <TabsTrigger value="add">Add Expense</TabsTrigger>
+            <TabsTrigger value="excel">Excel</TabsTrigger>
+          </TabsList>
+          <FinancePeriodBar value={filter} onChange={setFilter} />
+        </div>
         <TabsContent value="dash">
-          <AccountDashboard account={account} />
+          <AccountDashboard account={account} filter={filter} />
           <Card className="mt-6 max-w-md rounded-2xl border p-5 shadow-sm">
             <h3 className="font-semibold">Opening balance</h3>
             <p className="text-sm text-muted-foreground">
-              Current: {rupee(s.opening)}
+              Base: {rupee(fin?.openingBalances[account] ?? 0)}
+              {(filter.from || filter.to) ? ` · Period Opening: ${rupee(s.opening)}` : ""}
             </p>
             <div className="mt-3 flex gap-2">
               <Input
@@ -81,13 +86,13 @@ export function AdminAccountPage({ account }: { account: FinAccount }) {
           </Card>
         </TabsContent>
         <TabsContent value="history">
-          <ExpenseHistory account={account} />
+          <ExpenseHistory account={account} externalFilter={filter} />
         </TabsContent>
         <TabsContent value="add">
           <ExpenseForm account={account} />
         </TabsContent>
         <TabsContent value="excel">
-          <AccountExcel account={account} />
+          <AccountExcel account={account} filter={filter} />
         </TabsContent>
       </Tabs>
     </div>

@@ -20,9 +20,9 @@ import {
   sortClientsActiveFirst,
   type AllData,
 } from "@/lib/data";
-import { computeAccountSummary } from "@/lib/finance-data";
+import { computeAccountSummary, PROFIT_12K_TXN_ID } from "@/lib/finance-data";
 import type { FinanceData } from "@/lib/finance-data";
-import { activeClientMealNames, getActiveClients } from "@/lib/finance-utils";
+import { activeClientMealNames, createFinanceDateFilter, getActiveClients } from "@/lib/finance-utils";
 
 describe("Finance Splits & Kitchen Active Clients", () => {
   const today = "2026-12-19"; // Saturday
@@ -79,6 +79,7 @@ describe("Finance Splits & Kitchen Active Clients", () => {
         product: 500,
         profit: 0,
         food: 1000,
+        delivery: 100,
       },
       allocations: [
         {
@@ -94,13 +95,40 @@ describe("Finance Splits & Kitchen Active Clients", () => {
           boxes: 26,
           paid_amount: 10000,
           product_amount: 520,
+          delivery_amount: 208,
           profit_amount: 2600,
           food_amount: 6880,
           food_open_amount: 4816,
           food_reserve_amount: 2064,
-          payment_date: today,
+          payment_date: "2026-12-10",
           method: "UPI",
           notes: "Manual split",
+          status: "active",
+          removed_reason: null,
+          active: true,
+          created_at: "2026-12-10",
+        },
+        {
+          id: "a-profit-12k",
+          txn_id: PROFIT_12K_TXN_ID,
+          client_id: null,
+          subscription_id: null,
+          payment_id: null,
+          client_name: "Profit Balance Entry",
+          client_code: "",
+          client_phone: "",
+          kind: "balance",
+          boxes: 0,
+          paid_amount: 0,
+          product_amount: 0,
+          delivery_amount: 0,
+          profit_amount: 12000,
+          food_amount: 0,
+          food_open_amount: 0,
+          food_reserve_amount: 0,
+          payment_date: today,
+          method: "Adjustment",
+          notes: "Added ₹12,000 to Profit balance",
           status: "active",
           removed_reason: null,
           active: true,
@@ -165,6 +193,25 @@ describe("Finance Splits & Kitchen Active Clients", () => {
           removed_reason: null,
           created_at: today,
         },
+        {
+          id: "e4",
+          txn_id: "DLV-001",
+          account: "delivery",
+          uses_reserve: false,
+          category: "Delivery Partner Payout",
+          party: "Raju",
+          item_name: "Morning Route",
+          description: "",
+          quantity: null,
+          unit: "",
+          amount: 150,
+          expense_date: today,
+          notes: "",
+          bill_path: null,
+          status: "active",
+          removed_reason: null,
+          created_at: today,
+        },
       ],
       manualIncome: [],
     };
@@ -176,8 +223,32 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(prod.balance).toBe(800);
 
     const prof = computeAccountSummary(fin, "profit");
-    expect(prof.allocated).toBe(2600);
-    expect(prof.balance).toBe(2600);
+    expect(prof.allocated).toBe(14600);
+    expect(prof.balance).toBe(14600);
+
+    const dlv = computeAccountSummary(fin, "delivery");
+    expect(dlv.opening).toBe(100);
+    expect(dlv.allocated).toBe(208);
+    expect(dlv.expenses).toBe(150);
+    expect(dlv.balance).toBe(158);
+
+    // Verify Today / Day / Month / Range date filtering carries forward prior opening & filters period totals
+    const todayFilter = createFinanceDateFilter("today", today);
+    expect(todayFilter).toEqual({ mode: "today", from: today, to: today });
+    const profToday = computeAccountSummary(fin, "profit", todayFilter);
+    expect(profToday.opening).toBe(2600); // Dec 10 profit carries into today's opening
+    expect(profToday.allocated).toBe(12000); // Today's ₹12,000 Profit entry
+    expect(profToday.balance).toBe(14600);
+
+    const dlvToday = computeAccountSummary(fin, "delivery", todayFilter);
+    expect(dlvToday.opening).toBe(308); // 100 base + 208 from Dec 10
+    expect(dlvToday.allocated).toBe(0);
+    expect(dlvToday.expenses).toBe(150);
+    expect(dlvToday.balance).toBe(158);
+
+    const monthFilter = createFinanceDateFilter("month", today);
+    expect(monthFilter).toEqual({ mode: "month", from: "2026-12-01", to: "2026-12-31" });
+    expect(computeAccountSummary(fin, "delivery", monthFilter).allocated).toBe(208);
 
     const food = computeAccountSummary(fin, "food");
     expect(food.opening).toBe(1000);

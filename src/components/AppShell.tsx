@@ -15,6 +15,7 @@ import {
   Package,
   PiggyBank,
   ShoppingBasket,
+  Truck,
   UserPlus,
   Users,
   Wallet,
@@ -22,6 +23,7 @@ import {
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { useSyncPresetCustomMenusOnce } from "@/lib/custom-client-menu-presets";
+import { useSeedProfit12kOnce } from "@/lib/finance-data";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -39,6 +41,7 @@ const FINANCE_NAV = [
   { to: "/finance/product", label: "Product Material", icon: Package },
   { to: "/finance/profit", label: "Profit Management", icon: PiggyBank },
   { to: "/finance/food", label: "Food Material", icon: ShoppingBasket },
+  { to: "/finance/delivery", label: "Delivery", icon: Truck },
   { to: "/finance/history", label: "Payment History", icon: History },
   { to: "/finance/income", label: "Income Entry", icon: Wallet },
   { to: "/finance/balance", label: "Balance Payment", icon: HandCoins },
@@ -50,6 +53,7 @@ const FINANCE_NAV = [
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useSyncPresetCustomMenusOnce();
+  useSeedProfit12kOnce();
   return (
     <div className="min-h-screen">
       <div className="bg-wine text-wine-foreground">

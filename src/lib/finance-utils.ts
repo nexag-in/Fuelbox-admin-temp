@@ -1,13 +1,21 @@
 import { clientStatus, subStatus, type AllData } from "./data";
 import { todayISO, type MealName } from "./schedule";
 
-export type FinAccount = "product" | "profit" | "food";
+export type FinAccount = "product" | "profit" | "food" | "delivery";
 
 export const ACCOUNT_LABEL: Record<FinAccount, string> = {
   product: "Product Material",
   profit: "Profit",
   food: "Food Material",
+  delivery: "Delivery",
 };
+
+export const DELIVERY_CATEGORIES = [
+  "Delivery Partner Payout",
+  "Fuel Allowance",
+  "Route Bonus",
+  "Other Delivery",
+] as const;
 
 export const PAYMENT_METHODS = [
   "UPI",
@@ -87,9 +95,49 @@ export function rangeDates(
   return [null, null];
 }
 
-export function inRange(date: string, r: [string | null, string | null]) {
+export type FinanceFilterMode = "all" | "today" | "day" | "month" | "range";
+
+export type FinanceDateFilter = {
+  mode: FinanceFilterMode;
+  from: string | null;
+  to: string | null;
+};
+
+export function createFinanceDateFilter(
+  mode: FinanceFilterMode = "all",
+  today = todayISO()
+): FinanceDateFilter {
+  if (mode === "all") return { mode: "all", from: null, to: null };
+  if (mode === "today" || mode === "day") return { mode, from: today, to: today };
+  const [y = 2026, m = 1, d = 1] = today.split("-").map(Number);
+  const dt = new Date(y, m - 1, d);
+  const iso = (x: Date) =>
+    `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
+  if (mode === "month") {
+    return {
+      mode: "month",
+      from: iso(new Date(dt.getFullYear(), dt.getMonth(), 1)),
+      to: iso(new Date(dt.getFullYear(), dt.getMonth() + 1, 0)),
+    };
+  }
+  return {
+    mode: "range",
+    from: iso(new Date(dt.getFullYear(), dt.getMonth(), dt.getDate() - 6)),
+    to: today,
+  };
+}
+
+export function inDateBounds(
+  date: string,
+  from: string | null | undefined,
+  to: string | null | undefined
+): boolean {
   const d = date.slice(0, 10);
-  return (!r[0] || d >= r[0]) && (!r[1] || d <= r[1]);
+  return (!from || d >= from) && (!to || d <= to);
+}
+
+export function inRange(date: string, r: [string | null, string | null]) {
+  return inDateBounds(date, r[0], r[1]);
 }
 
 export function paymentStatus(total: number, received: number) {

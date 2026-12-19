@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Field, PageHeader } from "./FinanceUi";
 import {
+  DELIVERY_CATEGORIES,
   FOOD_CATEGORIES,
   PROFIT_CATEGORIES,
   rupee,
@@ -33,6 +34,7 @@ const TITLES: Record<FinAccount, string> = {
   product: "Add Product Purchase Expense",
   profit: "Add Profit Expense",
   food: "Add Food Material Expense",
+  delivery: "Add Delivery Expense",
 };
 
 const emptyForm = () => ({
@@ -116,6 +118,10 @@ export function ExpenseForm({
     }
     if (account === "product" && (!f.party.trim() || !f.item.trim())) {
       toast.error("Supplier and product name are required");
+      return;
+    }
+    if (account === "delivery" && !f.party.trim()) {
+      toast.error("Delivery partner / recipient is required");
       return;
     }
     if (account === "profit" && !f.party.trim()) {
@@ -224,7 +230,12 @@ export function ExpenseForm({
                   <SelectValue placeholder="Choose…" />
                 </SelectTrigger>
                 <SelectContent>
-                  {(account === "food" ? FOOD_CATEGORIES : PROFIT_CATEGORIES).map(
+                  {(account === "food"
+                    ? FOOD_CATEGORIES
+                    : account === "delivery"
+                      ? DELIVERY_CATEGORIES
+                      : PROFIT_CATEGORIES
+                  ).map(
                     (c) => (
                       <SelectItem key={c} value={c}>
                         {c}
@@ -275,6 +286,28 @@ export function ExpenseForm({
                 <Input value={f.party} onChange={set("party")} />
               </Field>
               <Field label="Reason / Description">
+                <Input value={f.description} onChange={set("description")} />
+              </Field>
+            </>
+          )}
+
+          {account === "delivery" && cat && (
+            <>
+              <Field label="Delivery Partner / Recipient">
+                <Input
+                  value={f.party}
+                  onChange={set("party")}
+                  placeholder="Partner name…"
+                />
+              </Field>
+              <Field label="Route / Details">
+                <Input
+                  value={f.item}
+                  onChange={set("item")}
+                  placeholder="Morning route, fuel, bonus…"
+                />
+              </Field>
+              <Field label="Description">
                 <Input value={f.description} onChange={set("description")} />
               </Field>
             </>
@@ -345,7 +378,11 @@ export function ExpenseForm({
                 />
               </Field>
               <Field
-                label={account === "profit" ? "Payment Date" : "Purchase Date"}
+                label={
+                  account === "profit" || account === "delivery"
+                    ? "Payment Date"
+                    : "Purchase Date"
+                }
               >
                 <Input
                   type="date"

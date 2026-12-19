@@ -39,6 +39,7 @@ function ExcelPage() {
           <TabsTrigger value="product">Product Material</TabsTrigger>
           <TabsTrigger value="profit">Profit</TabsTrigger>
           <TabsTrigger value="food">Food Material</TabsTrigger>
+          <TabsTrigger value="delivery">Delivery</TabsTrigger>
         </TabsList>
         <TabsContent value="clients">
           <h2 className="mb-4 text-xl font-semibold">
@@ -79,6 +80,9 @@ function ExcelPage() {
         </TabsContent>
         <TabsContent value="food">
           <AccountExcel account="food" />
+        </TabsContent>
+        <TabsContent value="delivery">
+          <AccountExcel account="delivery" />
         </TabsContent>
       </Tabs>
     </div>

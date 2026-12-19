@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
-import { Check, Copy, Database, type LucideIcon } from "lucide-react";
+import { CalendarIcon, Check, Copy, Database, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Calendar } from "@/components/ui/calendar";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -14,7 +16,13 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import type { RangeKey } from "@/lib/finance-utils";
+import { formatDate, todayISO } from "@/lib/schedule";
+import {
+  createFinanceDateFilter,
+  type FinanceDateFilter,
+  type FinanceFilterMode,
+  type RangeKey,
+} from "@/lib/finance-utils";
 import { FINANCE_SETUP_SQL } from "@/lib/finance-data";
 
 export function PageHeader({
@@ -104,6 +112,165 @@ export function StatCard({
         </div>
       )}
     </Card>
+  );
+}
+
+const isoLocal = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+const parseLocal = (s: string) => {
+  const p = s.split("-").map(Number);
+  return new Date(p[0] ?? 2026, (p[1] ?? 1) - 1, p[2] ?? 1);
+};
+
+export function useFinanceDateFilter(initialMode: FinanceFilterMode = "all") {
+  return useState<FinanceDateFilter>(() =>
+    createFinanceDateFilter(initialMode, todayISO())
+  );
+}
+
+export function formatFinanceFilterLabel(filter: FinanceDateFilter): string {
+  const today = todayISO();
+  if (filter.mode === "all" || (!filter.from && !filter.to)) return "All Time";
+  if (filter.mode === "today" || (filter.from === today && filter.to === today)) {
+    return "Today";
+  }
+  if (filter.mode === "day" && filter.from) return formatDate(filter.from);
+  if (filter.mode === "month" && filter.from) {
+    return parseLocal(filter.from).toLocaleDateString("en-IN", {
+      month: "long",
+      year: "numeric",
+    });
+  }
+  if (filter.from && filter.to) {
+    return `${formatDate(filter.from)} → ${formatDate(filter.to)}`;
+  }
+  return filter.from ? formatDate(filter.from) : "Custom";
+}
+
+/** Exact main-dashboard date filter bar (All, Today, Day, Month, From – To + Calendar Popover). */
+export function FinancePeriodBar({
+  value,
+  onChange,
+}: {
+  value: FinanceDateFilter;
+  onChange: (next: FinanceDateFilter) => void;
+}) {
+  const today = todayISO();
+  const [open, setOpen] = useState(false);
+
+  const pickMode = (mode: FinanceFilterMode) => {
+    const next = createFinanceDateFilter(mode, today);
+    onChange(next);
+    if (mode === "day" || mode === "month" || mode === "range") {
+      setOpen(true);
+    } else {
+      setOpen(false);
+    }
+  };
+
+  const fromStr = value.from ?? today;
+  const toStr = value.to ?? fromStr;
+  const label = formatFinanceFilterLabel(value);
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap rounded-full border bg-card p-1">
+        {(
+          [
+            ["all", "All"],
+            ["today", "Today"],
+            ["day", "Day"],
+            ["month", "Month"],
+            ["range", "From – To"],
+          ] as const
+        ).map(([mode, text]) => (
+          <button
+            key={mode}
+            type="button"
+            onClick={() => pickMode(mode)}
+            className={cn(
+              "rounded-full px-3 py-1 text-sm font-medium transition-colors",
+              value.mode === mode
+                ? "bg-primary text-primary-foreground"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {text}
+          </button>
+        ))}
+      </div>
+
+      {value.mode !== "all" && value.mode !== "today" && (
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger asChild>
+            <Button variant="outline" className="bg-card">
+              <CalendarIcon className="size-4" />
+              {label}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="w-auto p-0" align="end">
+            {value.mode === "day" && (
+              <Calendar
+                mode="single"
+                selected={parseLocal(fromStr)}
+                defaultMonth={parseLocal(fromStr)}
+                className="pointer-events-auto p-3"
+                onSelect={(d) => {
+                  if (d) {
+                    const iso = isoLocal(d);
+                    onChange({ mode: "day", from: iso, to: iso });
+                    setOpen(false);
+                  }
+                }}
+              />
+            )}
+            {value.mode === "month" && (
+              <div className="p-3">
+                <p className="mb-2 text-xs text-muted-foreground">
+                  Tap any day to choose its whole month
+                </p>
+                <Calendar
+                  mode="single"
+                  selected={parseLocal(fromStr)}
+                  defaultMonth={parseLocal(fromStr)}
+                  captionLayout="dropdown"
+                  className="pointer-events-auto"
+                  onSelect={(d) => {
+                    if (d) {
+                      onChange({
+                        mode: "month",
+                        from: isoLocal(new Date(d.getFullYear(), d.getMonth(), 1)),
+                        to: isoLocal(new Date(d.getFullYear(), d.getMonth() + 1, 0)),
+                      });
+                      setOpen(false);
+                    }
+                  }}
+                />
+              </div>
+            )}
+            {value.mode === "range" && (
+              <Calendar
+                mode="range"
+                selected={{ from: parseLocal(fromStr), to: parseLocal(toStr) }}
+                defaultMonth={parseLocal(fromStr)}
+                numberOfMonths={1}
+                className="pointer-events-auto p-3"
+                onSelect={(r) => {
+                  if (r?.from) {
+                    onChange({
+                      mode: "range",
+                      from: isoLocal(r.from),
+                      to: isoLocal(r.to ?? r.from),
+                    });
+                  }
+                }}
+              />
+            )}
+          </PopoverContent>
+        </Popover>
+      )}
+    </div>
   );
 }
 

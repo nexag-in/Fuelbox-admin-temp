@@ -71,6 +71,7 @@ function HistoryPage() {
   const [editForm, setEditForm] = useState({
     paid_amount: "",
     product_amount: "",
+    delivery_amount: "",
     profit_amount: "",
     food_open_amount: "",
     food_reserve_amount: "",
@@ -98,10 +99,11 @@ function HistoryPage() {
     (s, p) => ({
       amt: s.amt + Number(p.paid_amount),
       pr: s.pr + Number(p.product_amount),
+      dlv: s.dlv + Number(p.delivery_amount ?? 0),
       pf: s.pf + Number(p.profit_amount),
       fd: s.fd + Number(p.food_amount),
     }),
-    { amt: 0, pr: 0, pf: 0, fd: 0 }
+    { amt: 0, pr: 0, dlv: 0, pf: 0, fd: 0 }
   );
 
   function openEdit(p: FinanceAllocationRow) {
@@ -109,6 +111,7 @@ function HistoryPage() {
     setEditForm({
       paid_amount: String(p.paid_amount),
       product_amount: String(p.product_amount),
+      delivery_amount: String(p.delivery_amount ?? 0),
       profit_amount: String(p.profit_amount),
       food_open_amount: String(p.food_open_amount),
       food_reserve_amount: String(p.food_reserve_amount),
@@ -127,6 +130,7 @@ function HistoryPage() {
         {
           paid_amount: Number(editForm.paid_amount) || 0,
           product_amount: Number(editForm.product_amount) || 0,
+          delivery_amount: Number(editForm.delivery_amount) || 0,
           profit_amount: Number(editForm.profit_amount) || 0,
           food_open_amount: Number(editForm.food_open_amount) || 0,
           food_reserve_amount: Number(editForm.food_reserve_amount) || 0,
@@ -198,7 +202,7 @@ function HistoryPage() {
     <div className="mx-auto max-w-6xl">
       <PageHeader
         title="Payment History"
-        subtitle={`${act.length} transactions · ${rupee(tot.amt)} received · Product ${rupee(tot.pr)} · Profit ${rupee(tot.pf)} · Food ${rupee(tot.fd)}`}
+        subtitle={`${act.length} transactions · ${rupee(tot.amt)} received · Product ${rupee(tot.pr)} · Delivery ${rupee(tot.dlv)} · Profit ${rupee(tot.pf)} · Food ${rupee(tot.fd)}`}
       />
       <SchemaSetupNotice needsSchemaSetup={fin?.needsSchemaSetup} />
 
@@ -256,10 +260,14 @@ function HistoryPage() {
                 </div>
                 {actions(p)}
               </div>
-              <dl className="mt-3 grid grid-cols-4 gap-2 text-xs">
+              <dl className="mt-3 grid grid-cols-5 gap-2 text-xs">
                 <div>
                   <dt className="text-muted-foreground">Product</dt>
                   <dd>{rupee(p.product_amount)}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Delivery</dt>
+                  <dd>{rupee(p.delivery_amount ?? 0)}</dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">Profit</dt>
@@ -290,6 +298,7 @@ function HistoryPage() {
                 <TableHead>Type</TableHead>
                 <TableHead className="text-right">Received</TableHead>
                 <TableHead className="text-right">Product</TableHead>
+                <TableHead className="text-right">Delivery</TableHead>
                 <TableHead className="text-right">Profit</TableHead>
                 <TableHead className="text-right">Food 70%</TableHead>
                 <TableHead className="text-right">Food 30%</TableHead>
@@ -312,6 +321,9 @@ function HistoryPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     {rupee(p.product_amount)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {rupee(p.delivery_amount ?? 0)}
                   </TableCell>
                   <TableCell className="text-right">
                     {rupee(p.profit_amount)}
@@ -358,6 +370,17 @@ function HistoryPage() {
                 value={editForm.product_amount}
                 onChange={(e) =>
                   setEditForm((f) => ({ ...f, product_amount: e.target.value }))
+                }
+              />
+            </Field>
+            <Field label="Delivery (₹)">
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                value={editForm.delivery_amount}
+                onChange={(e) =>
+                  setEditForm((f) => ({ ...f, delivery_amount: e.target.value }))
                 }
               />
             </Field>

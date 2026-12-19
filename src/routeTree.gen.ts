@@ -20,6 +20,7 @@ import { Route as ClientsNewRouteImport } from './routes/clients.new'
 import { Route as FinanceIndexRouteImport } from './routes/finance.index'
 import { Route as FinanceBalanceRouteImport } from './routes/finance.balance'
 import { Route as FinanceConversionRouteImport } from './routes/finance.conversion'
+import { Route as FinanceDeliveryRouteImport } from './routes/finance.delivery'
 import { Route as FinanceExcelRouteImport } from './routes/finance.excel'
 import { Route as FinanceFoodRouteImport } from './routes/finance.food'
 import { Route as FinanceHistoryRouteImport } from './routes/finance.history'
@@ -83,6 +84,11 @@ const FinanceConversionRoute = FinanceConversionRouteImport.update({
   path: '/finance/conversion',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FinanceDeliveryRoute = FinanceDeliveryRouteImport.update({
+  id: '/finance/delivery',
+  path: '/finance/delivery',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FinanceExcelRoute = FinanceExcelRouteImport.update({
   id: '/finance/excel',
   path: '/finance/excel',
@@ -129,6 +135,7 @@ export interface FileRoutesByFullPath {
   '/clients/new': typeof ClientsNewRoute
   '/finance/balance': typeof FinanceBalanceRoute
   '/finance/conversion': typeof FinanceConversionRoute
+  '/finance/delivery': typeof FinanceDeliveryRoute
   '/finance/excel': typeof FinanceExcelRoute
   '/finance/food': typeof FinanceFoodRoute
   '/finance/history': typeof FinanceHistoryRoute
@@ -149,6 +156,7 @@ export interface FileRoutesByTo {
   '/clients/new': typeof ClientsNewRoute
   '/finance/balance': typeof FinanceBalanceRoute
   '/finance/conversion': typeof FinanceConversionRoute
+  '/finance/delivery': typeof FinanceDeliveryRoute
   '/finance/excel': typeof FinanceExcelRoute
   '/finance/food': typeof FinanceFoodRoute
   '/finance/history': typeof FinanceHistoryRoute
@@ -170,6 +178,7 @@ export interface FileRoutesById {
   '/clients/new': typeof ClientsNewRoute
   '/finance/balance': typeof FinanceBalanceRoute
   '/finance/conversion': typeof FinanceConversionRoute
+  '/finance/delivery': typeof FinanceDeliveryRoute
   '/finance/excel': typeof FinanceExcelRoute
   '/finance/food': typeof FinanceFoodRoute
   '/finance/history': typeof FinanceHistoryRoute
@@ -192,6 +201,7 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/finance/balance'
     | '/finance/conversion'
+    | '/finance/delivery'
     | '/finance/excel'
     | '/finance/food'
     | '/finance/history'
@@ -212,6 +222,7 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/finance/balance'
     | '/finance/conversion'
+    | '/finance/delivery'
     | '/finance/excel'
     | '/finance/food'
     | '/finance/history'
@@ -232,6 +243,7 @@ export interface FileRouteTypes {
     | '/clients/new'
     | '/finance/balance'
     | '/finance/conversion'
+    | '/finance/delivery'
     | '/finance/excel'
     | '/finance/food'
     | '/finance/history'
@@ -253,6 +265,7 @@ export interface RootRouteChildren {
   ClientsNewRoute: typeof ClientsNewRoute
   FinanceBalanceRoute: typeof FinanceBalanceRoute
   FinanceConversionRoute: typeof FinanceConversionRoute
+  FinanceDeliveryRoute: typeof FinanceDeliveryRoute
   FinanceExcelRoute: typeof FinanceExcelRoute
   FinanceFoodRoute: typeof FinanceFoodRoute
   FinanceHistoryRoute: typeof FinanceHistoryRoute
@@ -343,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FinanceConversionRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/finance/delivery': {
+      id: '/finance/delivery'
+      path: '/finance/delivery'
+      fullPath: '/finance/delivery'
+      preLoaderRoute: typeof FinanceDeliveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/finance/excel': {
       id: '/finance/excel'
       path: '/finance/excel'
@@ -405,6 +425,7 @@ const rootRouteChildren: RootRouteChildren = {
   ClientsNewRoute: ClientsNewRoute,
   FinanceBalanceRoute: FinanceBalanceRoute,
   FinanceConversionRoute: FinanceConversionRoute,
+  FinanceDeliveryRoute: FinanceDeliveryRoute,
   FinanceExcelRoute: FinanceExcelRoute,
   FinanceFoodRoute: FinanceFoodRoute,
   FinanceHistoryRoute: FinanceHistoryRoute,

@@ -8,12 +8,18 @@ import {
   PiggyBank,
   Receipt,
   ShoppingBasket,
+  Truck,
   Users,
   Wallet,
 } from "lucide-react";
 import { allDataQuery } from "@/lib/data";
 import { todayISO } from "@/lib/schedule";
-import { ddmmyyyy, getActiveClients, rupee } from "@/lib/finance-utils";
+import {
+  ddmmyyyy,
+  getActiveClients,
+  inDateBounds,
+  rupee,
+} from "@/lib/finance-utils";
 import {
   computeAccountSummary,
   useFinanceData,
@@ -21,9 +27,12 @@ import {
 } from "@/lib/finance-data";
 import {
   Empty,
+  FinancePeriodBar,
+  formatFinanceFilterLabel,
   PageHeader,
   SchemaSetupNotice,
   StatCard,
+  useFinanceDateFilter,
 } from "@/components/finance/FinanceUi";
 import { ManualPaymentEntryCard } from "@/components/finance/ManualPaymentEntryCard";
 import { Card } from "@/components/ui/card";
@@ -46,17 +55,24 @@ export const Route = createFileRoute("/finance/")({
 function FinanceOverviewPage() {
   const { data: clientData } = useQuery(allDataQuery);
   const { data: fin } = useFinanceData();
+  const [filter, setFilter] = useFinanceDateFilter("all");
   useRealtimeFinanceSync(!fin?.needsSchemaSetup);
 
-  const p = computeAccountSummary(fin, "product");
-  const f = computeAccountSummary(fin, "profit");
-  const fd = computeAccountSummary(fin, "food");
+  const p = computeAccountSummary(fin, "product", filter);
+  const f = computeAccountSummary(fin, "profit", filter);
+  const fd = computeAccountSummary(fin, "food", filter);
+  const dlv = computeAccountSummary(fin, "delivery", filter);
 
   const activeAllocs = (fin?.allocations ?? []).filter(
-    (a) => a.status === "active" && a.active
+    (a) =>
+      a.status === "active" &&
+      a.active &&
+      inDateBounds(a.payment_date, filter.from, filter.to)
   );
   const activeExps = (fin?.expenses ?? []).filter(
-    (e) => e.status === "active"
+    (e) =>
+      e.status === "active" &&
+      inDateBounds(e.expense_date, filter.from, filter.to)
   );
   const sumKind = (k?: string) =>
     activeAllocs
@@ -66,12 +82,18 @@ function FinanceOverviewPage() {
   const today = todayISO();
   const activeClients = clientData ? getActiveClients(clientData, today) : [];
   const totalBoxes = activeAllocs.reduce((s, x) => s + Number(x.boxes || 0), 0);
+  const filterLabel = formatFinanceFilterLabel(filter);
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHeader
         title="Finance Dashboard"
-        subtitle="Live totals across all copied Finance accounts. Manual split entries sync across every Finance sub-dashboard."
+        subtitle={
+          filter.from || filter.to
+            ? `Filtered: ${filterLabel}. Manual split entries sync across every Finance sub-dashboard.`
+            : "Live totals across all Finance accounts. Manual split entries sync across every Finance sub-dashboard."
+        }
+        actions={<FinancePeriodBar value={filter} onChange={setFilter} />}
       />
 
       <SchemaSetupNotice needsSchemaSetup={fin?.needsSchemaSetup} />
@@ -98,6 +120,11 @@ function FinanceOverviewPage() {
           value={rupee(fd.balance)}
           icon={ShoppingBasket}
           hint={`Open: ${rupee(fd.foodOpenBalance)} · Reserve: ${rupee(fd.foodReserveBalance)}`}
+        />
+        <StatCard
+          label="Delivery Balance"
+          value={rupee(dlv.balance)}
+          icon={Truck}
         />
         <StatCard
           tone="dark"
@@ -139,6 +166,7 @@ function FinanceOverviewPage() {
                 <TableHead>Type</TableHead>
                 <TableHead className="text-right">Paid</TableHead>
                 <TableHead className="text-right">Product</TableHead>
+                <TableHead className="text-right">Delivery</TableHead>
                 <TableHead className="text-right">Profit</TableHead>
                 <TableHead className="text-right">Food 70%</TableHead>
                 <TableHead className="text-right">Food 30%</TableHead>
@@ -164,6 +192,9 @@ function FinanceOverviewPage() {
                   </TableCell>
                   <TableCell className="text-right">
                     {rupee(a.product_amount)}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {rupee(a.delivery_amount ?? 0)}
                   </TableCell>
                   <TableCell className="text-right">
                     {rupee(a.profit_amount)}

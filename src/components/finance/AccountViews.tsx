@@ -43,6 +43,8 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   DateFilter,
   Empty,
+  FinancePeriodBar,
+  formatFinanceFilterLabel,
   PageHeader,
   StatCard,
   StatusBadge,
@@ -50,10 +52,12 @@ import {
 import {
   ACCOUNT_LABEL,
   ddmmyyyy,
+  inDateBounds,
   inRange,
   rangeDates,
   rupee,
   type FinAccount,
+  type FinanceDateFilter,
   type RangeKey,
 } from "@/lib/finance-utils";
 import {
@@ -70,14 +74,32 @@ import { ExpenseForm } from "./ExpenseForm";
 export function AccountDashboard({
   account,
   title,
+  filter,
+  onFilterChange,
 }: {
   account: FinAccount;
   title?: string;
+  filter?: FinanceDateFilter;
+  onFilterChange?: (next: FinanceDateFilter) => void;
 }) {
   const { data: fin } = useFinanceData();
-  const s = computeAccountSummary(fin, account);
-  const allocs = fin?.allocations ?? [];
-  const exps = (fin?.expenses ?? []).filter((e) => e.account === account);
+  const s = computeAccountSummary(fin, account, filter);
+  const allocs = useMemo(
+    () =>
+      (fin?.allocations ?? []).filter((a) =>
+        inDateBounds(a.payment_date, filter?.from, filter?.to)
+      ),
+    [fin?.allocations, filter?.from, filter?.to]
+  );
+  const exps = useMemo(
+    () =>
+      (fin?.expenses ?? []).filter(
+        (e) =>
+          e.account === account &&
+          inDateBounds(e.expense_date, filter?.from, filter?.to)
+      ),
+    [fin?.expenses, account, filter?.from, filter?.to]
+  );
 
   const monthly = useMemo(() => {
     const m: Record<
@@ -103,30 +125,32 @@ export function AccountDashboard({
   }, [allocs, exps, account]);
 
   const isProfit = account === "profit";
+  const periodHint = filter && (filter.from || filter.to)
+    ? `Filtered: ${formatFinanceFilterLabel(filter)}`
+    : "Live balance – updates automatically when payments or expenses are recorded.";
 
   return (
     <div>
       <PageHeader
         title={title ?? `${ACCOUNT_LABEL[account]} Dashboard`}
-        subtitle="Live balance – updates automatically when payments or expenses are recorded."
+        subtitle={periodHint}
+        {...(filter && onFilterChange
+          ? { actions: <FinancePeriodBar value={filter} onChange={onFilterChange} /> }
+          : {})}
       />
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <StatCard
           tone="primary"
           label={isProfit ? "Available Profit Balance" : "Available Balance"}
           value={rupee(s.balance)}
           icon={Wallet}
-          {...(!isProfit
-            ? { hint: "Opening + Received − Expenses" }
-            : {})}
+          hint="Opening + Received − Expenses"
         />
-        {!isProfit && (
-          <StatCard
-            label="Opening Balance"
-            value={rupee(s.opening)}
-            icon={Landmark}
-          />
-        )}
+        <StatCard
+          label="Opening Balance"
+          value={rupee(s.opening)}
+          icon={Landmark}
+        />
         <StatCard
           label={isProfit ? "Total Profit Allocated" : "Total Amount Received"}
           value={rupee(s.allocated)}
@@ -278,9 +302,11 @@ export function AccountDashboard({
 export function ExpenseHistory({
   account,
   title,
+  externalFilter,
 }: {
   account: FinAccount;
   title?: string;
+  externalFilter?: FinanceDateFilter;
 }) {
   const { data: fin } = useFinanceData();
   const exps = (fin?.expenses ?? []).filter((e) => e.account === account);
@@ -298,6 +324,7 @@ export function ExpenseHistory({
   const rows = exps.filter(
     (e) =>
       inRange(e.expense_date, r) &&
+      inDateBounds(e.expense_date, externalFilter?.from, externalFilter?.to) &&
       [e.category, e.party, e.item_name, e.description, e.txn_id]
         .join(" ")
         .toLowerCase()
@@ -557,11 +584,21 @@ export function ExpenseHistory({
   );
 }
 
-export function AccountExcel({ account }: { account: FinAccount }) {
+export function AccountExcel({
+  account,
+  filter,
+}: {
+  account: FinAccount;
+  filter?: FinanceDateFilter;
+}) {
   const { data: fin } = useFinanceData();
-  const s = computeAccountSummary(fin, account);
-  const allocs = fin?.allocations ?? [];
-  const exps = fin?.expenses ?? [];
+  const s = computeAccountSummary(fin, account, filter);
+  const allocs = (fin?.allocations ?? []).filter((a) =>
+    inDateBounds(a.payment_date, filter?.from, filter?.to)
+  );
+  const exps = (fin?.expenses ?? []).filter((e) =>
+    inDateBounds(e.expense_date, filter?.from, filter?.to)
+  );
   const label = ACCOUNT_LABEL[account];
 
   return (

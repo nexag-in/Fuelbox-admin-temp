@@ -55,6 +55,7 @@ export function ManualPaymentEntryCard({
   );
   const [paidAmount, setPaidAmount] = useState("");
   const [productAmount, setProductAmount] = useState("");
+  const [deliveryAmount, setDeliveryAmount] = useState("");
   const [profitAmount, setProfitAmount] = useState("");
   const [foodOpenAmount, setFoodOpenAmount] = useState("");
   const [foodReserveAmount, setFoodReserveAmount] = useState("");
@@ -68,11 +69,12 @@ export function ManualPaymentEntryCard({
 
   const numPaid = Number(paidAmount) || 0;
   const numProduct = Number(productAmount) || 0;
+  const numDelivery = Number(deliveryAmount) || 0;
   const numProfit = Number(profitAmount) || 0;
   const numFoodOpen = Number(foodOpenAmount) || 0;
   const numFoodReserve = Number(foodReserveAmount) || 0;
   const foodTotal = numFoodOpen + numFoodReserve;
-  const splitSum = numProduct + numProfit + foodTotal;
+  const splitSum = numProduct + numDelivery + numProfit + foodTotal;
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
@@ -86,6 +88,7 @@ export function ManualPaymentEntryCard({
     }
     if (
       numProduct < 0 ||
+      numDelivery < 0 ||
       numProfit < 0 ||
       numFoodOpen < 0 ||
       numFoodReserve < 0
@@ -108,6 +111,7 @@ export function ManualPaymentEntryCard({
           boxes: boxes === "" ? 0 : Number(boxes) || 0,
           paidAmount: numPaid,
           productAmount: numProduct,
+          deliveryAmount: numDelivery,
           profitAmount: numProfit,
           foodOpenAmount: numFoodOpen,
           foodReserveAmount: numFoodReserve,
@@ -124,6 +128,7 @@ export function ManualPaymentEntryCard({
       if (!preselectedClientId) setClientId("");
       setPaidAmount("");
       setProductAmount("");
+      setDeliveryAmount("");
       setProfitAmount("");
       setFoodOpenAmount("");
       setFoodReserveAmount("");
@@ -231,7 +236,7 @@ export function ManualPaymentEntryCard({
             </div>
           </div>
 
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
             <Field label="Product Material (₹)">
               <Input
                 type="number"
@@ -241,6 +246,17 @@ export function ManualPaymentEntryCard({
                 className="bg-card"
                 value={productAmount}
                 onChange={(e) => setProductAmount(e.target.value)}
+              />
+            </Field>
+            <Field label="Delivery (₹)">
+              <Input
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                className="bg-card"
+                value={deliveryAmount}
+                onChange={(e) => setDeliveryAmount(e.target.value)}
               />
             </Field>
             <Field label="Profit (₹)">

@@ -1,7 +1,7 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
-import type { FinAccount } from "./finance-utils";
+import { inDateBounds, type FinAccount } from "./finance-utils";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -10,20 +10,21 @@ export const FINANCE_SETUP_SQL = `-- Non-destructive migration for FuelBox Clien
 CREATE TABLE IF NOT EXISTS public.fb_allocation_settings (
   id INT PRIMARY KEY DEFAULT 1,
   product_per_box NUMERIC(12,2) NOT NULL DEFAULT 20,
+  delivery_per_box NUMERIC(12,2) NOT NULL DEFAULT 8,
   profit_per_box NUMERIC(12,2) NOT NULL DEFAULT 100,
   food_open_pct NUMERIC(5,2) NOT NULL DEFAULT 70,
   food_reserve_pct NUMERIC(5,2) NOT NULL DEFAULT 30,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-INSERT INTO public.fb_allocation_settings (id, product_per_box, profit_per_box, food_open_pct, food_reserve_pct)
-VALUES (1, 20, 100, 70, 30) ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.fb_allocation_settings (id, product_per_box, delivery_per_box, profit_per_box, food_open_pct, food_reserve_pct)
+VALUES (1, 20, 8, 100, 70, 30) ON CONFLICT (id) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS public.fb_opening_balances (
-  account TEXT PRIMARY KEY CHECK (account IN ('product', 'profit', 'food')),
+  account TEXT PRIMARY KEY CHECK (account IN ('product', 'profit', 'food', 'delivery')),
   amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-INSERT INTO public.fb_opening_balances (account, amount) VALUES ('product', 0), ('profit', 0), ('food', 0)
+INSERT INTO public.fb_opening_balances (account, amount) VALUES ('product', 0), ('profit', 0), ('food', 0), ('delivery', 0)
 ON CONFLICT (account) DO NOTHING;
 
 CREATE TABLE IF NOT EXISTS public.fb_finance_allocations (
@@ -39,6 +40,7 @@ CREATE TABLE IF NOT EXISTS public.fb_finance_allocations (
   boxes INT NOT NULL DEFAULT 0,
   paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   product_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  delivery_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   profit_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   food_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
   food_open_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
@@ -55,7 +57,7 @@ CREATE TABLE IF NOT EXISTS public.fb_finance_allocations (
 CREATE TABLE IF NOT EXISTS public.fb_finance_expenses (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   txn_id TEXT NOT NULL,
-  account TEXT NOT NULL CHECK (account IN ('product', 'profit', 'food')),
+  account TEXT NOT NULL CHECK (account IN ('product', 'profit', 'food', 'delivery')),
   uses_reserve BOOLEAN NOT NULL DEFAULT false,
   category TEXT NOT NULL,
   party TEXT NOT NULL DEFAULT '',
@@ -106,6 +108,7 @@ CREATE POLICY "open access" ON public.fb_manual_income FOR ALL TO anon, authenti
 export type AllocationSettings = {
   id: number;
   product_per_box: number;
+  delivery_per_box?: number;
   profit_per_box: number;
   food_open_pct: number;
   food_reserve_pct: number;
@@ -131,6 +134,7 @@ export type FinanceAllocationRow = {
   boxes: number;
   paid_amount: number;
   product_amount: number;
+  delivery_amount?: number;
   profit_amount: number;
   food_amount: number;
   food_open_amount: number;
@@ -208,12 +212,13 @@ function defaultFallbackState(): Omit<FinanceData, "needsSchemaSetup"> {
     settings: {
       id: 1,
       product_per_box: 20,
+      delivery_per_box: 8,
       profit_per_box: 100,
       food_open_pct: 70,
       food_reserve_pct: 30,
       updated_at: new Date().toISOString(),
     },
-    openingBalances: { product: 0, profit: 0, food: 0 },
+    openingBalances: { product: 0, profit: 0, food: 0, delivery: 0 },
     allocations: [],
     expenses: [],
     manualIncome: [],
@@ -242,6 +247,16 @@ function writeFallback(next: Omit<FinanceData, "needsSchemaSetup">) {
   } catch {
     // ignore storage quota errors
   }
+}
+
+function isMissingColumnError(err: unknown, colName: string): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string };
+  const msg = (e.message ?? "").toLowerCase();
+  return (
+    (e.code === "42703" || e.code === "PGRST204") &&
+    msg.includes(colName.toLowerCase())
+  );
 }
 
 function isMissingTableError(err: unknown): boolean {
@@ -305,7 +320,12 @@ export async function fetchFinanceData(): Promise<FinanceData> {
     if (r.error) throw r.error;
   }
 
-  const ob: Record<FinAccount, number> = { product: 0, profit: 0, food: 0 };
+  const ob: Record<FinAccount, number> = {
+    product: 0,
+    profit: 0,
+    food: 0,
+    delivery: 0,
+  };
   for (const row of (obRes.data ?? []) as OpeningBalanceRow[]) {
     ob[row.account] = Number(row.amount || 0);
   }
@@ -315,6 +335,7 @@ export async function fetchFinanceData(): Promise<FinanceData> {
     ? {
         id: Number(sRow.id ?? 1),
         product_per_box: Number(sRow.product_per_box ?? 20),
+        delivery_per_box: Number(sRow.delivery_per_box ?? 8),
         profit_per_box: Number(sRow.profit_per_box ?? 100),
         food_open_pct: Number(sRow.food_open_pct ?? 70),
         food_reserve_pct: Number(sRow.food_reserve_pct ?? 30),
@@ -329,6 +350,7 @@ export async function fetchFinanceData(): Promise<FinanceData> {
       boxes: Number(a.boxes ?? 0),
       paid_amount: Number(a.paid_amount ?? 0),
       product_amount: Number(a.product_amount ?? 0),
+      delivery_amount: Number(a.delivery_amount ?? 0),
       profit_amount: Number(a.profit_amount ?? 0),
       food_amount: Number(a.food_amount ?? 0),
       food_open_amount: Number(a.food_open_amount ?? 0),
@@ -413,9 +435,20 @@ export function useRealtimeFinanceSync(enabled = true) {
   }, [qc, enabled]);
 }
 
+function allocationAmountForAccount(
+  a: FinanceAllocationRow,
+  account: FinAccount
+): number {
+  if (account === "product") return Number(a.product_amount ?? 0);
+  if (account === "profit") return Number(a.profit_amount ?? 0);
+  if (account === "delivery") return Number(a.delivery_amount ?? 0);
+  return Number(a.food_amount ?? 0);
+}
+
 export function computeAccountSummary(
   data: FinanceData | undefined,
-  account: FinAccount
+  account: FinAccount,
+  range?: { from?: string | null | undefined; to?: string | null | undefined }
 ): AccountSummary {
   if (!data) {
     return {
@@ -432,37 +465,84 @@ export function computeAccountSummary(
       foodReserveBalance: 0,
     };
   }
-  const opening = Number(data.openingBalances[account] ?? 0);
+  const baseOpening = Number(data.openingBalances[account] ?? 0);
   const activeAllocs = data.allocations.filter((a) => a.status === "active" && a.active);
   const activeExps = data.expenses.filter(
     (e) => e.status === "active" && e.account === account
   );
 
-  const allocated = activeAllocs.reduce((s, a) => {
-    if (account === "product") return s + Number(a.product_amount);
-    if (account === "profit") return s + Number(a.profit_amount);
-    return s + Number(a.food_amount);
-  }, 0);
+  const from = range?.from ?? null;
+  const to = range?.to ?? null;
+  const hasRange = Boolean(from || to);
 
-  const expenses = activeExps.reduce((s, e) => s + Number(e.amount), 0);
-  const purchases = activeExps.length;
+  const priorAllocated = hasRange && from
+    ? activeAllocs
+        .filter((a) => a.payment_date.slice(0, 10) < from)
+        .reduce((s, a) => s + allocationAmountForAccount(a, account), 0)
+    : 0;
+  const priorExpenses = hasRange && from
+    ? activeExps
+        .filter((e) => e.expense_date.slice(0, 10) < from)
+        .reduce((s, e) => s + Number(e.amount), 0)
+    : 0;
+
+  const periodAllocs = hasRange
+    ? activeAllocs.filter((a) => inDateBounds(a.payment_date, from, to))
+    : activeAllocs;
+  const periodExps = hasRange
+    ? activeExps.filter((e) => inDateBounds(e.expense_date, from, to))
+    : activeExps;
+
+  const opening = baseOpening + priorAllocated - priorExpenses;
+  const allocated = periodAllocs.reduce(
+    (s, a) => s + allocationAmountForAccount(a, account),
+    0
+  );
+  const expenses = periodExps.reduce((s, e) => s + Number(e.amount), 0);
+  const purchases = periodExps.length;
   const balance = opening + allocated - expenses;
 
-  const foodOpenAllocated = activeAllocs.reduce(
+  const foodAllocs = periodAllocs;
+  const priorFoodOpenAlloc = hasRange && from
+    ? activeAllocs
+        .filter((a) => a.payment_date.slice(0, 10) < from)
+        .reduce((s, a) => s + Number(a.food_open_amount || 0), 0)
+    : 0;
+  const priorFoodReserveAlloc = hasRange && from
+    ? activeAllocs
+        .filter((a) => a.payment_date.slice(0, 10) < from)
+        .reduce((s, a) => s + Number(a.food_reserve_amount || 0), 0)
+    : 0;
+
+  const foodOpenAllocated = foodAllocs.reduce(
     (s, a) => s + Number(a.food_open_amount || 0),
     0
   );
-  const foodReserveAllocated = activeAllocs.reduce(
+  const foodReserveAllocated = foodAllocs.reduce(
     (s, a) => s + Number(a.food_reserve_amount || 0),
     0
   );
-  const foodExps = data.expenses.filter(
+  const foodExpsAll = data.expenses.filter(
     (e) => e.status === "active" && e.account === "food"
   );
-  const foodOpenExpenses = foodExps
+  const priorFoodOpenExp = hasRange && from
+    ? foodExpsAll
+        .filter((e) => !e.uses_reserve && e.expense_date.slice(0, 10) < from)
+        .reduce((s, e) => s + Number(e.amount), 0)
+    : 0;
+  const priorFoodReserveExp = hasRange && from
+    ? foodExpsAll
+        .filter((e) => e.uses_reserve && e.expense_date.slice(0, 10) < from)
+        .reduce((s, e) => s + Number(e.amount), 0)
+    : 0;
+  const periodFoodExps = hasRange
+    ? foodExpsAll.filter((e) => inDateBounds(e.expense_date, from, to))
+    : foodExpsAll;
+
+  const foodOpenExpenses = periodFoodExps
     .filter((e) => !e.uses_reserve)
     .reduce((s, e) => s + Number(e.amount), 0);
-  const foodReserveExpenses = foodExps
+  const foodReserveExpenses = periodFoodExps
     .filter((e) => e.uses_reserve)
     .reduce((s, e) => s + Number(e.amount), 0);
 
@@ -476,8 +556,17 @@ export function computeAccountSummary(
     foodReserveAllocated,
     foodOpenExpenses,
     foodReserveExpenses,
-    foodOpenBalance: opening + foodOpenAllocated - foodOpenExpenses,
-    foodReserveBalance: foodReserveAllocated - foodReserveExpenses,
+    foodOpenBalance:
+      baseOpening +
+      priorFoodOpenAlloc -
+      priorFoodOpenExp +
+      foodOpenAllocated -
+      foodOpenExpenses,
+    foodReserveBalance:
+      priorFoodReserveAlloc -
+      priorFoodReserveExp +
+      foodReserveAllocated -
+      foodReserveExpenses,
   };
 }
 
@@ -492,12 +581,14 @@ export type SaveAllocationInput = {
   boxes: number;
   paidAmount: number;
   productAmount: number;
+  deliveryAmount?: number;
   profitAmount: number;
   foodOpenAmount: number;
   foodReserveAmount: number;
   paymentDate: string;
   method: string;
   notes: string;
+  txnIdOverride?: string;
 };
 
 export async function saveManualAllocation(
@@ -506,7 +597,7 @@ export async function saveManualAllocation(
 ): Promise<FinanceAllocationRow> {
   const foodAmount = Number(input.foodOpenAmount) + Number(input.foodReserveAmount);
   const payload = {
-    txn_id: makeTxn("PAY"),
+    txn_id: input.txnIdOverride || makeTxn("PAY"),
     client_id: input.clientId || null,
     subscription_id: input.subscriptionId ?? null,
     payment_id: input.paymentId ?? null,
@@ -517,6 +608,7 @@ export async function saveManualAllocation(
     boxes: Math.max(0, Math.round(Number(input.boxes) || 0)),
     paid_amount: Number(input.paidAmount),
     product_amount: Number(input.productAmount),
+    delivery_amount: Number(input.deliveryAmount ?? 0),
     profit_amount: Number(input.profitAmount),
     food_amount: foodAmount,
     food_open_amount: Number(input.foodOpenAmount),
@@ -541,13 +633,26 @@ export async function saveManualAllocation(
     return row;
   }
 
-  const { data, error } = await db
+  let { data, error } = await db
     .from("fb_finance_allocations")
     .insert(payload)
     .select()
     .single();
+  if (error && isMissingColumnError(error, "delivery_amount")) {
+    const { delivery_amount: _omit, ...withoutDelivery } = payload;
+    const retry = await db
+      .from("fb_finance_allocations")
+      .insert(withoutDelivery)
+      .select()
+      .single();
+    data = retry.data;
+    error = retry.error;
+  }
   if (error) throw error;
-  return data as FinanceAllocationRow;
+  return {
+    ...(data as FinanceAllocationRow),
+    delivery_amount: Number((data as FinanceAllocationRow).delivery_amount ?? 0),
+  };
 }
 
 export async function updateManualAllocation(
@@ -555,6 +660,7 @@ export async function updateManualAllocation(
   patch: {
     paid_amount: number;
     product_amount: number;
+    delivery_amount?: number;
     profit_amount: number;
     food_open_amount: number;
     food_reserve_amount: number;
@@ -566,7 +672,11 @@ export async function updateManualAllocation(
 ) {
   const food_amount =
     Number(patch.food_open_amount) + Number(patch.food_reserve_amount);
-  const next = { ...patch, food_amount };
+  const next = {
+    ...patch,
+    delivery_amount: Number(patch.delivery_amount ?? 0),
+    food_amount,
+  };
   if (useFallback) {
     const fb = readFallback();
     fb.allocations = fb.allocations.map((a) =>
@@ -575,10 +685,18 @@ export async function updateManualAllocation(
     writeFallback(fb);
     return;
   }
-  const { error } = await db
+  let { error } = await db
     .from("fb_finance_allocations")
     .update(next)
     .eq("id", id);
+  if (error && isMissingColumnError(error, "delivery_amount")) {
+    const { delivery_amount: _omit, ...withoutDelivery } = next;
+    const retry = await db
+      .from("fb_finance_allocations")
+      .update(withoutDelivery)
+      .eq("id", id);
+    error = retry.error;
+  }
   if (error) throw error;
 }
 
@@ -628,7 +746,9 @@ export async function addFinanceExpense(
       ? "PRD"
       : input.account === "profit"
         ? "PRF"
-        : "FOD";
+        : input.account === "delivery"
+          ? "DLV"
+          : "FOD";
   const payload = {
     txn_id: makeTxn(prefix),
     account: input.account,
@@ -835,4 +955,98 @@ export async function updateAllocationSettings(
       updated_at: new Date().toISOString(),
     });
   if (error) throw error;
+}
+
+export const PROFIT_12K_TXN_ID = "PRF-BAL-12000";
+const PROFIT_12K_STORAGE_KEY = "tfbc_profit_12k_seeded_v1";
+
+function isProfit12kMarked(mode: "db" | "fb"): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    const raw = window.localStorage.getItem(PROFIT_12K_STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw) as { db?: boolean; fb?: boolean };
+    return Boolean(parsed[mode]);
+  } catch {
+    return false;
+  }
+}
+
+function markProfit12kSeeded(mode: "db" | "fb") {
+  if (typeof window === "undefined") return;
+  try {
+    const raw = window.localStorage.getItem(PROFIT_12K_STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as { db?: boolean; fb?: boolean }) : {};
+    window.localStorage.setItem(
+      PROFIT_12K_STORAGE_KEY,
+      JSON.stringify({ ...parsed, [mode]: true })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export async function ensureProfit12kEntry(
+  fin: FinanceData,
+  useFallback: boolean
+): Promise<boolean> {
+  if (fin.allocations.some((a) => a.txn_id === PROFIT_12K_TXN_ID)) {
+    return false;
+  }
+  await saveManualAllocation(
+    {
+      txnIdOverride: PROFIT_12K_TXN_ID,
+      clientId: "",
+      clientName: "Profit Balance Entry",
+      clientCode: "",
+      clientPhone: "",
+      subscriptionId: null,
+      paymentId: null,
+      kind: "balance",
+      boxes: 0,
+      paidAmount: 0,
+      productAmount: 0,
+      deliveryAmount: 0,
+      profitAmount: 12000,
+      foodOpenAmount: 0,
+      foodReserveAmount: 0,
+      paymentDate: "2026-12-19",
+      method: "Adjustment",
+      notes: "Added ₹12,000 to Profit balance",
+    },
+    useFallback
+  );
+  return true;
+}
+
+/**
+ * Idempotently seeds the ₹12,000 Profit entry once per storage mode so Profit Management
+ * immediately shows ₹12,000 and never duplicates or resurrects if manually edited/removed.
+ */
+export function useSeedProfit12kOnce() {
+  const qc = useQueryClient();
+  const { data: fin } = useFinanceData();
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    if (!fin || busyRef.current) return;
+    const useFallback = Boolean(fin.needsSchemaSetup);
+    const mode: "db" | "fb" = useFallback ? "fb" : "db";
+    if (isProfit12kMarked(mode)) return;
+
+    busyRef.current = true;
+    (async () => {
+      try {
+        const created = await ensureProfit12kEntry(fin, useFallback);
+        markProfit12kSeeded(mode);
+        if (created) {
+          await qc.invalidateQueries({ queryKey: financeKeys.all });
+        }
+      } catch {
+        // retry on next mount if transient error
+      } finally {
+        busyRef.current = false;
+      }
+    })();
+  }, [fin, qc]);
 }

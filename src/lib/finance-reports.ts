@@ -13,7 +13,9 @@ export const allocAmount = (a: FinanceAllocationRow, acc: FinAccount) =>
       ? a.product_amount
       : acc === "profit"
         ? a.profit_amount
-        : a.food_amount
+        : acc === "delivery"
+          ? (a.delivery_amount ?? 0)
+          : a.food_amount
   );
 
 export function ledger(
@@ -217,6 +219,14 @@ export function accountWorkbook(
         totals: true,
       }
     );
+  } else if (account === "delivery") {
+    sheets.push({
+      name: "Delivery Payouts",
+      kind: "table",
+      columns: expCols(account),
+      rows: active,
+      totals: true,
+    });
   } else {
     for (const [cat, name] of [
       ["Chicken", "Chicken Purchases"],
@@ -256,6 +266,7 @@ export const paymentCols: Col[] = [
   { header: "Method", key: "method" },
   { header: "Paid Amount", key: "paid_amount", type: "money", width: 18 },
   { header: "Product Material", key: "product_amount", type: "money", width: 18 },
+  { header: "Delivery", key: "delivery_amount", type: "money", width: 16 },
   { header: "Profit", key: "profit_amount", type: "money", width: 16 },
   { header: "Food 70% Open", key: "food_open_amount", type: "money", width: 16 },
   { header: "Food 30% Reserve", key: "food_reserve_amount", type: "money", width: 18 },
@@ -270,6 +281,7 @@ export function paymentRows(allocs: FinanceAllocationRow[]) {
     kind: a.kind.charAt(0).toUpperCase() + a.kind.slice(1),
     paid_amount: a.status === "active" ? a.paid_amount : 0,
     product_amount: a.status === "active" ? a.product_amount : 0,
+    delivery_amount: a.status === "active" ? (a.delivery_amount ?? 0) : 0,
     profit_amount: a.status === "active" ? a.profit_amount : 0,
     food_open_amount: a.status === "active" ? a.food_open_amount : 0,
     food_reserve_amount: a.status === "active" ? a.food_reserve_amount : 0,
