@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
   Banknote,
+  BookOpen,
   CalendarCheck,
   ChefHat,
   ClipboardCheck,
@@ -29,6 +30,7 @@ const NAV = [
   { to: "/tracking", label: "Tracking", icon: CalendarCheck },
   { to: "/status", label: "Status", icon: ClipboardCheck },
   { to: "/kitchen", label: "Kitchen Dashboard", icon: ChefHat },
+  { to: "/fixed-menu", label: "Fixed Menu", icon: BookOpen },
 ] as const;
 
 const FINANCE_NAV = [

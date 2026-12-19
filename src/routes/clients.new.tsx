@@ -13,9 +13,12 @@ import { MenuSetupNotice, Step5MenuEditor } from "@/components/Step5MenuEditor";
 import { initialMealPlans, mealPlanInputs, validateMealPlans } from "@/lib/meal-plans";
 import {
   buildDefault3DayMenu,
+  DEFAULT_FIXED_3DAY_MENU,
   hydrateScheduleForMeals,
+  isScheduleDifferentFromFixed,
   saveClientMenu,
   useClientMenus,
+  useFixedMenu,
   type ClientMenuSchedule,
 } from "@/lib/client-menus";
 import type { MealName } from "@/lib/schedule";
@@ -46,6 +49,8 @@ function NewClient() {
   const qc = useQueryClient();
   const { data: code } = useQuery({ queryKey: ["next-code"], queryFn: peekNextCode });
   const { data: menusData } = useClientMenus();
+  const { data: fixedData } = useFixedMenu();
+  const liveFixed = fixedData?.menu ?? DEFAULT_FIXED_3DAY_MENU;
   const [info, setInfo] = useState<{
     name: string;
     phone: string;
@@ -56,13 +61,13 @@ function NewClient() {
   const [selected, setSelected] = useState<MealName[]>(["Lunch"]);
   const [goal, setGoal] = useState("");
   const [menuRaw, setMenuRaw] = useState<ClientMenuSchedule>(() =>
-    buildDefault3DayMenu(["Lunch"])
+    buildDefault3DayMenu(["Lunch"], DEFAULT_FIXED_3DAY_MENU)
   );
   const [busy, setBusy] = useState(false);
 
   const menuSchedule = useMemo(
-    () => hydrateScheduleForMeals(menuRaw, selected),
-    [menuRaw, selected]
+    () => hydrateScheduleForMeals(menuRaw, selected, liveFixed),
+    [menuRaw, selected, liveFixed]
   );
 
   const submit = async () => {
@@ -76,11 +81,13 @@ function NewClient() {
         { ...r.data, diet_type: info.diet_type },
         mealPlanInputs(plans, selected, goal)
       );
+      const isCustom = isScheduleDifferentFromFixed(menuSchedule, selected, liveFixed);
       await saveClientMenu(
         c.id,
         menuSchedule,
         selected,
-        Boolean(menusData?.needsSchemaSetup)
+        Boolean(menusData?.needsSchemaSetup),
+        isCustom
       );
       await qc.invalidateQueries();
       toast.success(`${c.code} created`);
@@ -120,6 +127,7 @@ function NewClient() {
           <NewClientPlans plans={plans} selected={selected} goal={goal} onPlansChange={setPlans} onSelectedChange={setSelected} onGoalChange={setGoal} />
           <Step5MenuEditor
             selectedMeals={selected}
+            fixedMenu={liveFixed}
             value={menuSchedule}
             onChange={setMenuRaw}
           />

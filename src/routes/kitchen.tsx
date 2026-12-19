@@ -15,8 +15,10 @@ import {
   type DietType,
 } from "@/lib/data";
 import {
+  DEFAULT_FIXED_3DAY_MENU,
   resolveMealForDate,
   useClientMenus,
+  useFixedMenu,
   useRealtimeClientMenusSync,
   type MenuItemQty,
 } from "@/lib/client-menus";
@@ -78,6 +80,8 @@ function formatTotalQty(num: number, unit: string): string {
 function KitchenDashboard() {
   const { data, isLoading, error } = useQuery(allDataQuery);
   const { data: menusData } = useClientMenus();
+  const { data: fixedData } = useFixedMenu();
+  const liveFixed = fixedData?.menu ?? DEFAULT_FIXED_3DAY_MENU;
   useRealtimeClientMenusSync(!menusData?.needsSchemaSetup);
 
   const today = todayISO();
@@ -124,7 +128,7 @@ function KitchenDashboard() {
         for (const m of day.meals) {
           if (!meals.includes(m.meal)) continue;
           const skipped = m.status === "skipped" || m.status === "rejected";
-          const resolved = resolveMealForDate(clientMenu, date, m.meal);
+          const resolved = resolveMealForDate(clientMenu, date, m.meal, liveFixed);
           const dishes = resolved?.entry.items ?? [];
 
           out.push({
@@ -142,7 +146,7 @@ function KitchenDashboard() {
       }
     }
     return out;
-  }, [data, menusData, date, filter]);
+  }, [data, menusData, liveFixed, date, filter]);
 
   const active = useMemo(() => entries.filter((e) => !e.skipped), [entries]);
 
@@ -214,7 +218,11 @@ function KitchenDashboard() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
-      <MenuSetupNotice needsSchemaSetup={menusData?.needsSchemaSetup} />
+      <MenuSetupNotice
+        needsSchemaSetup={Boolean(
+          menusData?.needsSchemaSetup || fixedData?.needsSchemaSetup
+        )}
+      />
 
       <div className="flex flex-wrap items-center gap-2 pb-1">
         {[today, tomorrow].map((d, i) => (

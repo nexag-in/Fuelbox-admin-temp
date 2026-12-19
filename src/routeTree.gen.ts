@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as FixedMenuRouteImport } from './routes/fixed-menu'
 import { Route as KitchenRouteImport } from './routes/kitchen'
 import { Route as StatusRouteImport } from './routes/status'
 import { Route as TrackingRouteImport } from './routes/tracking'
@@ -30,6 +31,11 @@ import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FixedMenuRoute = FixedMenuRouteImport.update({
+  id: '/fixed-menu',
+  path: '/fixed-menu',
   getParentRoute: () => rootRouteImport,
 } as any)
 const KitchenRoute = KitchenRouteImport.update({
@@ -115,6 +121,7 @@ const FinanceReportsRoute = FinanceReportsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/fixed-menu': typeof FixedMenuRoute
   '/kitchen': typeof KitchenRoute
   '/status': typeof StatusRoute
   '/tracking': typeof TrackingRoute
@@ -134,6 +141,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/fixed-menu': typeof FixedMenuRoute
   '/kitchen': typeof KitchenRoute
   '/status': typeof StatusRoute
   '/tracking': typeof TrackingRoute
@@ -154,6 +162,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/fixed-menu': typeof FixedMenuRoute
   '/kitchen': typeof KitchenRoute
   '/status': typeof StatusRoute
   '/tracking': typeof TrackingRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/fixed-menu'
     | '/kitchen'
     | '/status'
     | '/tracking'
@@ -194,6 +204,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/fixed-menu'
     | '/kitchen'
     | '/status'
     | '/tracking'
@@ -213,6 +224,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/fixed-menu'
     | '/kitchen'
     | '/status'
     | '/tracking'
@@ -233,6 +245,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  FixedMenuRoute: typeof FixedMenuRoute
   KitchenRoute: typeof KitchenRoute
   StatusRoute: typeof StatusRoute
   TrackingRoute: typeof TrackingRoute
@@ -258,6 +271,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/fixed-menu': {
+      id: '/fixed-menu'
+      path: '/fixed-menu'
+      fullPath: '/fixed-menu'
+      preLoaderRoute: typeof FixedMenuRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/kitchen': {
@@ -377,6 +397,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  FixedMenuRoute: FixedMenuRoute,
   KitchenRoute: KitchenRoute,
   StatusRoute: StatusRoute,
   TrackingRoute: TrackingRoute,

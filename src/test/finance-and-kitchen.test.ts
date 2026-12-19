@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   buildDefault3DayMenu,
+  buildSyncedClientUpdates,
+  cloneFixed3DayMenu,
+  DEFAULT_FIXED_3DAY_MENU,
   expandScheduleTo6Days,
   hydrateScheduleForMeals,
   resolveMealForDate,
+  WEEKDAYS_3,
 } from "@/lib/client-menus";
 import {
   normalizeDietType,
@@ -182,55 +186,152 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(food.foodReserveBalance).toBe(2064 - 500);
   });
 
-  it("builds default 3-day Meal Minder rotation (Mon->Thu, Tue->Fri, Wed->Sat) and supports 6-day customization", () => {
-    // Only Lunch & Dinner selected -> Breakfast excluded cleanly
+  it("defaults all 3-day Fixed Menu items to qty '0' and selectively auto-syncs only non-customized clients", () => {
+    // Verify exact 3-day menu items and that EVERY single quantity defaults strictly to "0"
+    for (const day of WEEKDAYS_3) {
+      for (const meal of ["Breakfast", "Lunch", "Dinner"] as const) {
+        for (const item of DEFAULT_FIXED_3DAY_MENU[day][meal].items) {
+          expect(item.qty).toBe("0");
+        }
+      }
+    }
+    expect(DEFAULT_FIXED_3DAY_MENU.Monday.Breakfast.items.map((i) => i.name)).toEqual([
+      "Black Chana",
+      "Oats",
+      "Banana",
+      "Pomegranate",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Monday.Lunch.items.map((i) => i.name)).toEqual([
+      "Rice",
+      "Chicken",
+      "Carrot & Beans",
+      "Watermelon",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Monday.Dinner.items.map((i) => i.name)).toEqual([
+      "Soya Omelette",
+      "Sweet Potato",
+      "Green Gram",
+      "Guava",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Tuesday.Breakfast.items.map((i) => i.name)).toEqual([
+      "White Chana",
+      "Aval",
+      "Egg",
+      "Watermelon",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Tuesday.Lunch.items.map((i) => i.name)).toEqual([
+      "Chapati",
+      "Paneer",
+      "Keerai",
+      "Guava",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Tuesday.Dinner.items.map((i) => i.name)).toEqual([
+      "Green Gram Dosa",
+      "Kidney Beans",
+      "Egg",
+      "Pomegranate",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Wednesday.Breakfast.items.map((i) => i.name)).toEqual([
+      "Bread Omelette",
+      "Green Gram",
+      "Dates",
+      "Guava",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Wednesday.Lunch.items.map((i) => i.name)).toEqual([
+      "Rice",
+      "Soya",
+      "Carrot & Beans",
+      "Pomegranate",
+    ]);
+    expect(DEFAULT_FIXED_3DAY_MENU.Wednesday.Dinner.items.map((i) => i.name)).toEqual([
+      "Pancake",
+      "White Chana",
+      "Egg",
+      "Watermelon",
+    ]);
+
+    // Build default 3-day menu for a Lunch + Dinner client -> Breakfast excluded cleanly
     const threeDay = buildDefault3DayMenu(["Lunch", "Dinner"]);
     expect(threeDay.mode).toBe("3day");
+    expect(threeDay.is_customized).toBe(false);
     expect(Object.keys(threeDay.days)).toEqual(["Monday", "Tuesday", "Wednesday"]);
     expect(threeDay.days.Monday?.Breakfast).toBeUndefined();
     expect(threeDay.days.Monday?.Lunch?.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
-      "Rice 150g",
-      "Chicken Curry 150g",
-      "Mixed Veg 100g",
-      "Chapati 2 pcs",
-      "Dal 100g",
+      "Rice 0",
+      "Chicken 0",
+      "Carrot & Beans 0",
+      "Watermelon 0",
     ]);
 
-    // Customize Tuesday Lunch slightly, keep 3-day repeat
-    threeDay.days.Tuesday!.Lunch!.items[0]!.qty = "200g";
-    const rec3 = { id: "m1", client_id: "c1", menu_days: threeDay, updated_at: "2026-12-19" };
+    // Update master Fixed Menu quantities and test selective sync
+    const editedFixed = cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU);
+    editedFixed.Monday.Lunch.items[0]!.qty = "150g";
+    editedFixed.Monday.Lunch.items[1]!.qty = "120g";
+    editedFixed.Tuesday.Lunch.items[0]!.qty = "3 pcs";
 
-    // Friday (2026-12-25) automatically inherits Tuesday's customized Lunch!
-    const friLunch = resolveMealForDate(rec3, "2026-12-25", "Lunch");
-    expect(friLunch?.sourceDay).toBe("Tuesday");
-    expect(friLunch?.entry.items[0]?.qty).toBe("200g");
+    const defaultClientMenu = {
+      id: "m-default",
+      client_id: "c-default",
+      is_customized: false,
+      menu_days: buildDefault3DayMenu(["Breakfast", "Lunch"]),
+      updated_at: "2026-12-19",
+    };
 
-    // Thursday (2026-12-24) repeats Monday; Saturday (2026-12-26) repeats Wednesday
-    expect(resolveMealForDate(rec3, "2026-12-24", "Lunch")?.sourceDay).toBe("Monday");
-    expect(resolveMealForDate(rec3, "2026-12-26", "Dinner")?.sourceDay).toBe("Wednesday");
-
-    // Click "Customize the Days" -> expands to all 6 weekdays (Mon-Sat)
-    const sixDay = expandScheduleTo6Days(threeDay, ["Lunch", "Dinner"]);
-    expect(sixDay.mode).toBe("6day");
-    expect(Object.keys(sixDay.days)).toEqual([
-      "Monday",
-      "Tuesday",
-      "Wednesday",
-      "Thursday",
-      "Friday",
-      "Saturday",
-    ]);
-    // Override Thursday Lunch independently without altering Monday
-    sixDay.days.Thursday!.Lunch = {
+    const customSchedule = expandScheduleTo6Days(threeDay, ["Lunch", "Dinner"]);
+    customSchedule.days.Thursday!.Lunch = {
       dish: "Custom Thursday Bowl",
       items: [{ name: "Paneer", qty: "180g" }],
     };
-    const rec6 = { id: "m1", client_id: "c1", menu_days: sixDay, updated_at: "2026-12-19" };
-    expect(resolveMealForDate(rec6, "2026-12-24", "Lunch")?.entry.dish).toBe("Custom Thursday Bowl");
-    expect(resolveMealForDate(rec6, "2026-12-21", "Lunch")?.entry.items[1]?.name).toBe("Chicken Curry");
+    const customClientMenu = {
+      id: "m-custom",
+      client_id: "c-custom",
+      is_customized: true,
+      menu_days: customSchedule,
+      updated_at: "2026-12-19",
+    };
 
-    // Adding a meal slot later auto-hydrates it from Meal Minder defaults
-    const upgraded = hydrateScheduleForMeals(threeDay, ["Breakfast", "Lunch", "Dinner"]);
-    expect(upgraded.days.Monday?.Breakfast?.items[0]?.name).toBe("Oats");
+    const clientData: AllData = {
+      clients: [
+        { id: "c-default", code: "TFBC001", name: "Default User", phone: "9000000001", address: "Addr 1", status: "active", created_at: today },
+        { id: "c-custom", code: "TFBC002", name: "Custom User", phone: "9000000002", address: "Addr 2", status: "active", created_at: today },
+        { id: "c-unsaved", code: "TFBC003", name: "Existing Unsaved User", phone: "9000000003", address: "Addr 3", status: "active", created_at: today },
+      ],
+      subs: [
+        { id: "s1", client_id: "c-default", type: "package", goal: "Weight Loss", meals: [{ meal: "Lunch", time: "12:30 PM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+        { id: "s2", client_id: "c-custom", type: "package", goal: "Weight Gain", meals: [{ meal: "Lunch", time: "12:30 PM" }, { meal: "Dinner", time: "07:30 PM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+        { id: "s3", client_id: "c-unsaved", type: "package", goal: "Healthy Meal", meals: [{ meal: "Dinner", time: "07:30 PM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+      ],
+      skips: [],
+      payments: [],
+      entries: [],
+      audit: [],
+      logs: [],
+    };
+
+    const syncedUpdates = buildSyncedClientUpdates(editedFixed, clientData, {
+      "c-default": defaultClientMenu,
+      "c-custom": customClientMenu,
+    });
+
+    // ONLY c-default and c-unsaved are updated; c-custom is strictly skipped!
+    expect(syncedUpdates.map((u) => u.clientId)).toEqual(["c-default", "c-unsaved"]);
+    expect(syncedUpdates[0]?.schedule.days.Monday?.Lunch?.items[0]?.qty).toBe("150g");
+    expect(syncedUpdates[0]?.schedule.days.Monday?.Lunch?.items[1]?.qty).toBe("120g");
+    expect(syncedUpdates[0]?.schedule.days.Monday?.Dinner).toBeUndefined();
+
+    // Kitchen resolution:
+    // - Default client resolves live Fixed Menu with Mon->Thu, Tue->Fri, Wed->Sat rotation
+    const thuDefault = resolveMealForDate(defaultClientMenu, "2026-12-24", "Lunch", editedFixed);
+    expect(thuDefault?.sourceDay).toBe("Monday");
+    expect(thuDefault?.entry.items[0]?.qty).toBe("150g");
+    expect(resolveMealForDate(defaultClientMenu, "2026-12-25", "Lunch", editedFixed)?.entry.items[0]?.qty).toBe("3 pcs");
+
+    // - Customized client keeps their custom menu untouched
+    expect(resolveMealForDate(customClientMenu, "2026-12-24", "Lunch", editedFixed)?.entry.dish).toBe("Custom Thursday Bowl");
+    expect(resolveMealForDate(customClientMenu, "2026-12-24", "Lunch", editedFixed)?.entry.items[0]?.qty).toBe("180g");
+
+    // Adding a meal slot later auto-hydrates it from Fixed Menu
+    const upgraded = hydrateScheduleForMeals(threeDay, ["Breakfast", "Lunch", "Dinner"], editedFixed);
+    expect(upgraded.days.Monday?.Breakfast?.items[0]?.name).toBe("Black Chana");
   });
 });

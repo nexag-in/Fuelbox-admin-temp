@@ -11,8 +11,10 @@ import { PlanTracker } from "@/components/PlanTracker";
 import { allDataQuery, clientStatus, skipsFor, subDays, subStatus } from "@/lib/data";
 import {
   activeMealsForClient,
+  DEFAULT_FIXED_3DAY_MENU,
   hydrateScheduleForMeals,
   useClientMenus,
+  useFixedMenu,
   WEEKDAYS_3,
   WEEKDAYS_6,
 } from "@/lib/client-menus";
@@ -36,6 +38,8 @@ function ClientPage() {
   const { id } = Route.useParams();
   const { data, isLoading } = useQuery(allDataQuery);
   const { data: menusData } = useClientMenus();
+  const { data: fixedData } = useFixedMenu();
+  const liveFixed = fixedData?.menu ?? DEFAULT_FIXED_3DAY_MENU;
   const [dlg, setDlg] = useState<DialogState>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const navigate = useNavigate();
@@ -143,18 +147,22 @@ function ClientPage() {
         {(() => {
           const clientMenu = menusData?.byClientId[id];
           const meals = activeMealsForClient(data, id);
-          const sched = hydrateScheduleForMeals(clientMenu?.menu_days, meals);
+          const sched = hydrateScheduleForMeals(
+            clientMenu?.menu_days,
+            meals,
+            liveFixed
+          );
           const days = sched.mode === "6day" ? WEEKDAYS_6 : WEEKDAYS_3;
           return (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
-                  {clientMenu ? (
+                  {clientMenu?.is_customized ? (
                     sched.mode === "6day"
-                      ? "Custom 6-Day Menu (Monday–Saturday)"
-                      : "3-Day Rotating Menu (Monday → Thu, Tuesday → Fri, Wednesday → Sat)"
+                      ? "Custom 6-Day Menu (Monday–Saturday · Protected)"
+                      : "Custom 3-Day Menu (Monday–Wednesday · Protected)"
                   ) : (
-                    "Default 3-Day Master Menu (click Menu Update to customize)"
+                    "Fixed 3-Day Menu (Monday → Thu, Tuesday → Fri, Wednesday → Sat · Auto-Syncs)"
                   )}
                 </span>
                 <span>Meals: {meals.join(", ")}</span>

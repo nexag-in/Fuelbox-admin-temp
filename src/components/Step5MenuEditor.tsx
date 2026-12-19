@@ -16,12 +16,13 @@ import { Label } from "@/components/ui/label";
 import {
   buildDefault3DayMenu,
   CLIENT_MENU_SETUP_SQL,
+  DEFAULT_FIXED_3DAY_MENU,
   expandScheduleTo6Days,
-  FIXED_3DAY_MASTER_MENU,
   REPEAT_SOURCE_DAY,
   WEEKDAYS_3,
   WEEKDAYS_6,
   type ClientMenuSchedule,
+  type Fixed3DayMenu,
   type MealMenuSlotEntry,
   type Weekday6,
 } from "@/lib/client-menus";
@@ -45,11 +46,11 @@ export function MenuSetupNotice({
     try {
       await navigator.clipboard.writeText(CLIENT_MENU_SETUP_SQL);
       setCopied(true);
-      toast.success("Step 5 Menu SQL copied to clipboard");
+      toast.success("Menu SQL copied to clipboard");
       setTimeout(() => setCopied(false), 2500);
     } catch {
       toast.error(
-        "Could not copy — see supabase/migrations/20261219000001_add_client_menus.sql"
+        "Could not copy — see supabase/migrations/20261219000003_add_fixed_menu_and_customization_flag.sql"
       );
     }
   }
@@ -60,14 +61,14 @@ export function MenuSetupNotice({
         <Database className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
         <div>
           <p className="font-semibold">
-            Menu table (fb_client_menus) not created in Supabase yet
+            Menu tables (fb_fixed_menu / fb_client_menus) not created in Supabase yet
           </p>
           <p className="text-xs text-muted-foreground">
             Run{" "}
             <code className="rounded bg-card px-1 py-0.5">
-              supabase/migrations/20261219000001_add_client_menus.sql
+              supabase/migrations/20261219000003_add_fixed_menu_and_customization_flag.sql
             </code>{" "}
-            once in your Supabase SQL Editor to persist menus in Cloud (saved locally until then).
+            once in your Supabase SQL Editor to persist Fixed Menu &amp; client menus in Cloud (saved locally until then).
           </p>
         </div>
       </div>
@@ -86,6 +87,7 @@ export function MenuSetupNotice({
 export function Step5MenuEditor({
   selectedMeals,
   value,
+  fixedMenu = DEFAULT_FIXED_3DAY_MENU,
   onChange,
   embedded = false,
   stepLabel = "Step 5",
@@ -93,6 +95,7 @@ export function Step5MenuEditor({
 }: {
   selectedMeals: MealName[];
   value: ClientMenuSchedule;
+  fixedMenu?: Fixed3DayMenu | undefined;
   onChange: (next: ClientMenuSchedule) => void;
   embedded?: boolean;
   stepLabel?: string;
@@ -106,7 +109,7 @@ export function Step5MenuEditor({
     return (
       value.days[day]?.[meal] ??
       value.days[base]?.[meal] ??
-      FIXED_3DAY_MASTER_MENU[base][meal]
+      fixedMenu[base][meal]
     );
   }
 
@@ -119,6 +122,7 @@ export function Step5MenuEditor({
     const nextSlot = updater(prevSlot);
     onChange({
       ...value,
+      is_customized: true,
       days: {
         ...value.days,
         [day]: {
@@ -130,7 +134,7 @@ export function Step5MenuEditor({
   }
 
   function handleCustomizeDays() {
-    onChange(expandScheduleTo6Days(value, selectedMeals));
+    onChange(expandScheduleTo6Days(value, selectedMeals, fixedMenu));
   }
 
   function handleBackTo3Day() {
@@ -140,14 +144,15 @@ export function Step5MenuEditor({
     }
     onChange({
       mode: "3day",
+      is_customized: Boolean(value.is_customized),
       days: nextDays,
     });
   }
 
   function handleResetDefault() {
-    const fresh = buildDefault3DayMenu(selectedMeals);
-    onChange(is6Day ? expandScheduleTo6Days(fresh, selectedMeals) : fresh);
-    toast.success("Reset to FuelBox Meal Minder 3-day rotating menu");
+    const fresh = buildDefault3DayMenu(selectedMeals, fixedMenu);
+    onChange(fresh);
+    toast.success("Synced back to Fixed Menu (auto-sync enabled)");
   }
 
   const body = (
@@ -157,14 +162,17 @@ export function Step5MenuEditor({
           {is6Day ? (
             <span>
               <strong className="text-foreground">Custom 6-Day Mode:</strong>{" "}
-              Customize Monday–Saturday individually ({selectedMeals.join(", ")}
-              ).
+              Customized Monday–Saturday ({selectedMeals.join(", ")}). Protected from Fixed Menu updates.
+            </span>
+          ) : value.is_customized ? (
+            <span>
+              <strong className="text-foreground">Custom 3-Day Menu:</strong>{" "}
+              Customized Monday–Wednesday ({selectedMeals.join(", ")}). Protected from Fixed Menu updates.
             </span>
           ) : (
             <span>
-              <strong className="text-foreground">Default 3-Day Rotation:</strong>{" "}
-              Monday → Thursday, Tuesday → Friday, Wednesday → Saturday (
-              {selectedMeals.join(", ")}).
+              <strong className="text-foreground">Fixed 3-Day Default:</strong>{" "}
+              Monday → Thursday, Tuesday → Friday, Wednesday → Saturday ({selectedMeals.join(", ")}). Auto-syncs with Fixed Menu.
             </span>
           )}
         </div>
@@ -198,7 +206,7 @@ export function Step5MenuEditor({
             className="h-8 text-xs"
             onClick={handleResetDefault}
           >
-            <RotateCcw className="size-3.5" /> Reset Default
+            <RotateCcw className="size-3.5" /> Reset to Fixed Menu
           </Button>
         </div>
       </div>
@@ -252,7 +260,7 @@ export function Step5MenuEditor({
                           onClick={() =>
                             updateSlot(day, meal, (prev) => ({
                               ...prev,
-                              items: [...prev.items, { name: "", qty: "" }],
+                              items: [...prev.items, { name: "", qty: "0" }],
                             }))
                           }
                         >
@@ -297,7 +305,7 @@ export function Step5MenuEditor({
                               }
                             />
                             <Input
-                              placeholder="Qty"
+                              placeholder="0"
                               value={item.qty}
                               onChange={(e) =>
                                 updateSlot(day, meal, (prev) => ({
@@ -360,7 +368,11 @@ export function Step5MenuEditor({
       title={title}
       right={
         <span className="rounded-full bg-secondary px-3 py-1 text-xs font-semibold text-secondary-foreground">
-          {is6Day ? "6-Day Custom" : "3-Day Rotating"}
+          {is6Day
+            ? "6-Day Custom"
+            : value.is_customized
+              ? "3-Day Custom"
+              : "Fixed 3-Day"}
         </span>
       }
     >

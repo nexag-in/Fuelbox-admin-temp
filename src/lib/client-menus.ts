@@ -7,16 +7,25 @@ import type { MealName } from "./schedule";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
-export const CLIENT_MENU_SETUP_SQL = `-- Non-destructive migration for Step 5 Custom Meal Plan / Menu Assignment
+export const CLIENT_MENU_SETUP_SQL = `-- Non-destructive migration for Fixed Menu + Custom Client Menus
+CREATE TABLE IF NOT EXISTS public.fb_fixed_menu (
+  id INT PRIMARY KEY DEFAULT 1,
+  menu_data JSONB NOT NULL DEFAULT '{}'::jsonb,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 CREATE TABLE IF NOT EXISTS public.fb_client_menus (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   client_id UUID NOT NULL UNIQUE REFERENCES public.clients(id) ON DELETE CASCADE,
   menu_days JSONB NOT NULL DEFAULT '{}'::jsonb,
+  is_customized BOOLEAN NOT NULL DEFAULT false,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_client_menus TO anon, authenticated;
+ALTER TABLE public.fb_client_menus ADD COLUMN IF NOT EXISTS is_customized BOOLEAN NOT NULL DEFAULT false;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.fb_fixed_menu, public.fb_client_menus TO anon, authenticated;
+ALTER TABLE public.fb_fixed_menu ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.fb_client_menus ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "open access" ON public.fb_fixed_menu FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
 CREATE POLICY "open access" ON public.fb_client_menus FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);`;
 
 export const WEEKDAYS_3 = ["Monday", "Tuesday", "Wednesday"] as const;
@@ -46,48 +55,50 @@ export type MealMenuSlotEntry = {
 
 export type DayMealsMap = Partial<Record<MealName, MealMenuSlotEntry>>;
 
+export type Fixed3DayMenu = Record<Weekday3, Record<MealName, MealMenuSlotEntry>>;
+
 export type ClientMenuSchedule = {
   mode: MenuMode;
+  is_customized?: boolean;
   days: Partial<Record<Weekday6, DayMealsMap>>;
 };
 
 export type ClientMenuRecord = {
   id: string;
   client_id: string;
+  is_customized: boolean;
   menu_days: ClientMenuSchedule;
   updated_at: string;
 };
 
-/** Exact fixed 3-day rotating master menu extracted from FuelBox Meal Minder (Monday, Tuesday, Wednesday). */
-export const FIXED_3DAY_MASTER_MENU: Record<Weekday3, Record<MealName, MealMenuSlotEntry>> = {
+/** New 3-day rotating master menu with all quantities strictly defaulted to "0". */
+export const DEFAULT_FIXED_3DAY_MENU: Fixed3DayMenu = {
   Monday: {
     Breakfast: {
       dish: "Day 1 Breakfast",
       items: [
-        { name: "Oats", qty: "50g" },
-        { name: "Black Chana", qty: "50g" },
-        { name: "Fruits", qty: "100g" },
-        { name: "Banana", qty: "1 pc" },
+        { name: "Black Chana", qty: "0" },
+        { name: "Oats", qty: "0" },
+        { name: "Banana", qty: "0" },
+        { name: "Pomegranate", qty: "0" },
       ],
     },
     Lunch: {
       dish: "Day 1 Lunch",
       items: [
-        { name: "Rice", qty: "150g" },
-        { name: "Chicken Curry", qty: "150g" },
-        { name: "Mixed Veg", qty: "100g" },
-        { name: "Chapati", qty: "2 pcs" },
-        { name: "Dal", qty: "100g" },
+        { name: "Rice", qty: "0" },
+        { name: "Chicken", qty: "0" },
+        { name: "Carrot & Beans", qty: "0" },
+        { name: "Watermelon", qty: "0" },
       ],
     },
     Dinner: {
       dish: "Day 1 Dinner",
       items: [
-        { name: "Chapati", qty: "2 pcs" },
-        { name: "Paneer Bhurji", qty: "100g" },
-        { name: "Mixed Veg", qty: "80g" },
-        { name: "Dal", qty: "80g" },
-        { name: "Curd", qty: "100g" },
+        { name: "Soya Omelette", qty: "0" },
+        { name: "Sweet Potato", qty: "0" },
+        { name: "Green Gram", qty: "0" },
+        { name: "Guava", qty: "0" },
       ],
     },
   },
@@ -95,28 +106,28 @@ export const FIXED_3DAY_MASTER_MENU: Record<Weekday3, Record<MealName, MealMenuS
     Breakfast: {
       dish: "Day 2 Breakfast",
       items: [
-        { name: "Poha", qty: "50g" },
-        { name: "Boiled Eggs", qty: "2 pcs" },
-        { name: "Fruits", qty: "100g" },
+        { name: "White Chana", qty: "0" },
+        { name: "Aval", qty: "0" },
+        { name: "Egg", qty: "0" },
+        { name: "Watermelon", qty: "0" },
       ],
     },
     Lunch: {
       dish: "Day 2 Lunch",
       items: [
-        { name: "Rice", qty: "150g" },
-        { name: "Egg Curry", qty: "2 pcs" },
-        { name: "Mixed Veg", qty: "100g" },
-        { name: "Dal", qty: "100g" },
-        { name: "Salad", qty: "80g" },
+        { name: "Chapati", qty: "0" },
+        { name: "Paneer", qty: "0" },
+        { name: "Keerai", qty: "0" },
+        { name: "Guava", qty: "0" },
       ],
     },
     Dinner: {
       dish: "Day 2 Dinner",
       items: [
-        { name: "Chapati", qty: "3 pcs" },
-        { name: "Chicken Curry", qty: "120g" },
-        { name: "Mixed Veg", qty: "80g" },
-        { name: "Dal", qty: "80g" },
+        { name: "Green Gram Dosa", qty: "0" },
+        { name: "Kidney Beans", qty: "0" },
+        { name: "Egg", qty: "0" },
+        { name: "Pomegranate", qty: "0" },
       ],
     },
   },
@@ -124,26 +135,28 @@ export const FIXED_3DAY_MASTER_MENU: Record<Weekday3, Record<MealName, MealMenuS
     Breakfast: {
       dish: "Day 3 Breakfast",
       items: [
-        { name: "Bread Omelette", qty: "2 pcs" },
-        { name: "Sprouts", qty: "50g" },
-        { name: "Fruits", qty: "100g" },
+        { name: "Bread Omelette", qty: "0" },
+        { name: "Green Gram", qty: "0" },
+        { name: "Dates", qty: "0" },
+        { name: "Guava", qty: "0" },
       ],
     },
     Lunch: {
       dish: "Day 3 Lunch",
       items: [
-        { name: "Rice", qty: "150g" },
-        { name: "Paneer Curry", qty: "120g" },
-        { name: "Mixed Veg", qty: "100g" },
-        { name: "Dal", qty: "100g" },
+        { name: "Rice", qty: "0" },
+        { name: "Soya", qty: "0" },
+        { name: "Carrot & Beans", qty: "0" },
+        { name: "Pomegranate", qty: "0" },
       ],
     },
     Dinner: {
       dish: "Day 3 Dinner",
       items: [
-        { name: "Khichdi", qty: "150g" },
-        { name: "Curd", qty: "100g" },
-        { name: "Salad", qty: "80g" },
+        { name: "Pancake", qty: "0" },
+        { name: "White Chana", qty: "0" },
+        { name: "Egg", qty: "0" },
+        { name: "Watermelon", qty: "0" },
       ],
     },
   },
@@ -166,25 +179,47 @@ function cloneSlot(slot: MealMenuSlotEntry): MealMenuSlotEntry {
   };
 }
 
-/** Build default 3-day rotating schedule auto-filled from FuelBox Meal Minder for the selected meal slots. */
+export function cloneFixed3DayMenu(src: Fixed3DayMenu = DEFAULT_FIXED_3DAY_MENU): Fixed3DayMenu {
+  return {
+    Monday: {
+      Breakfast: cloneSlot(src.Monday.Breakfast),
+      Lunch: cloneSlot(src.Monday.Lunch),
+      Dinner: cloneSlot(src.Monday.Dinner),
+    },
+    Tuesday: {
+      Breakfast: cloneSlot(src.Tuesday.Breakfast),
+      Lunch: cloneSlot(src.Tuesday.Lunch),
+      Dinner: cloneSlot(src.Tuesday.Dinner),
+    },
+    Wednesday: {
+      Breakfast: cloneSlot(src.Wednesday.Breakfast),
+      Lunch: cloneSlot(src.Wednesday.Lunch),
+      Dinner: cloneSlot(src.Wednesday.Dinner),
+    },
+  };
+}
+
+/** Build default 3-day rotating schedule from the live Fixed Menu for the selected meal slots. */
 export function buildDefault3DayMenu(
-  selectedMeals: MealName[]
+  selectedMeals: MealName[],
+  fixedMenu: Fixed3DayMenu = DEFAULT_FIXED_3DAY_MENU
 ): ClientMenuSchedule {
   const days: Partial<Record<Weekday6, DayMealsMap>> = {};
   for (const day of WEEKDAYS_3) {
     const map: DayMealsMap = {};
     for (const meal of selectedMeals) {
-      map[meal] = cloneSlot(FIXED_3DAY_MASTER_MENU[day][meal]);
+      map[meal] = cloneSlot(fixedMenu[day][meal]);
     }
     days[day] = map;
   }
-  return { mode: "3day", days };
+  return { mode: "3day", is_customized: false, days };
 }
 
-/** Expand a 3-day schedule to all 6 days (Monday-Saturday), copying Mon->Thu, Tue->Fri, Wed->Sat for any uncustomized days. */
+/** Expand a 3-day schedule to all 6 days (Monday-Saturday), marking as customized. */
 export function expandScheduleTo6Days(
   schedule: ClientMenuSchedule,
-  selectedMeals: MealName[]
+  selectedMeals: MealName[],
+  fixedMenu: Fixed3DayMenu = DEFAULT_FIXED_3DAY_MENU
 ): ClientMenuSchedule {
   const nextDays: Partial<Record<Weekday6, DayMealsMap>> = {};
   for (const day of WEEKDAYS_6) {
@@ -196,20 +231,23 @@ export function expandScheduleTo6Days(
       const src =
         existingDay?.[meal] ??
         fallbackDay?.[meal] ??
-        FIXED_3DAY_MASTER_MENU[baseDay][meal];
+        fixedMenu[baseDay][meal];
       map[meal] = cloneSlot(src);
     }
     nextDays[day] = map;
   }
-  return { mode: "6day", days: nextDays };
+  return { mode: "6day", is_customized: true, days: nextDays };
 }
 
-/** Ensure an existing saved menu contains all selected meal slots (auto-filling any newly added slots cleanly). */
+/** Ensure an existing saved menu (or default) contains all selected meal slots. */
 export function hydrateScheduleForMeals(
   schedule: ClientMenuSchedule | undefined,
-  selectedMeals: MealName[]
+  selectedMeals: MealName[],
+  fixedMenu: Fixed3DayMenu = DEFAULT_FIXED_3DAY_MENU
 ): ClientMenuSchedule {
-  if (!schedule) return buildDefault3DayMenu(selectedMeals);
+  if (!schedule || schedule.is_customized === false) {
+    return buildDefault3DayMenu(selectedMeals, fixedMenu);
+  }
   const mode: MenuMode = schedule.mode === "6day" ? "6day" : "3day";
   const targetDays = mode === "6day" ? WEEKDAYS_6 : WEEKDAYS_3;
   const days: Partial<Record<Weekday6, DayMealsMap>> = {};
@@ -221,15 +259,37 @@ export function hydrateScheduleForMeals(
       const src =
         existing?.[meal] ??
         (mode === "6day" ? schedule.days[repeatBase]?.[meal] : undefined) ??
-        FIXED_3DAY_MASTER_MENU[repeatBase][meal];
+        fixedMenu[repeatBase][meal];
       map[meal] = cloneSlot(src);
     }
     days[day] = map;
   }
-  return { mode, days };
+  return { mode, is_customized: Boolean(schedule.is_customized), days };
 }
 
-/** Cleanly trim empty items while keeping mode and active days intact. */
+/** Detect if a 3-day or 6-day schedule differs from the live Fixed Menu (auto-sets is_customized = true if changed). */
+export function isScheduleDifferentFromFixed(
+  schedule: ClientMenuSchedule,
+  selectedMeals: MealName[],
+  fixedMenu: Fixed3DayMenu
+): boolean {
+  if (schedule.mode === "6day") return true;
+  for (const day of WEEKDAYS_3) {
+    for (const meal of selectedMeals) {
+      const curr = schedule.days[day]?.[meal];
+      const base = fixedMenu[day][meal];
+      if (!curr) continue;
+      if ((curr.dish ?? "").trim() !== base.dish.trim()) return true;
+      if ((curr.notes ?? "").trim() !== (base.notes ?? "").trim()) return true;
+      const cItems = (curr.items ?? []).map((x) => `${x.name.trim()}|${x.qty.trim()}`);
+      const bItems = base.items.map((x) => `${x.name.trim()}|${x.qty.trim()}`);
+      if (JSON.stringify(cItems) !== JSON.stringify(bItems)) return true;
+    }
+  }
+  return false;
+}
+
+/** Cleanly trim empty items while keeping mode, customization flag, and active days intact. */
 export function normalizeMenuSchedule(
   schedule: ClientMenuSchedule,
   selectedMeals?: MealName[]
@@ -265,10 +325,13 @@ export function normalizeMenuSchedule(
     }
     days[day] = map;
   }
-  return { mode, days };
+  return {
+    mode,
+    is_customized: Boolean(schedule.is_customized || mode === "6day"),
+    days,
+  };
 }
 
-/** Parse weekday name (Monday..Saturday) from YYYY-MM-DD in UTC. Returns null on Sunday. */
 export function weekdayFromDate(isoDate: string): Weekday6 | null {
   const [y = 1970, m = 1, d = 1] = isoDate.split("-").map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay(); // 0=Sun, 1=Mon..6=Sat
@@ -278,49 +341,51 @@ export function weekdayFromDate(isoDate: string): Weekday6 | null {
 
 /**
  * Resolve what a client eats on `date` for `meal`:
- * - If customized to 6 days -> uses that specific weekday's custom menu (falling back to Mon->Thu/Tue->Fri/Wed->Sat if missing).
- * - Otherwise (3-day mode or no custom menu saved yet) -> maps Mon->Thu, Tue->Fri, Wed->Sat automatically.
+ * - Customized clients (`is_customized === true`): use their saved custom menu (`6day` or custom `3day`), completely isolated from Fixed Menu edits.
+ * - Default/existing clients (`!menu` or `!menu.is_customized`): always use `fixedMenu` with Mon->Thu, Tue->Fri, Wed->Sat rotation!
  */
 export function resolveMealForDate(
   menu: ClientMenuRecord | undefined,
   date: string,
-  meal: MealName
+  meal: MealName,
+  fixedMenu: Fixed3DayMenu = DEFAULT_FIXED_3DAY_MENU
 ): { entry: MealMenuSlotEntry; sourceLabel: string; sourceDay: Weekday6 } | null {
   const weekday = weekdayFromDate(date);
   if (!weekday) return null;
   const repeatDay = REPEAT_SOURCE_DAY[weekday];
-  const sched = menu?.menu_days;
 
-  if (sched && sched.mode === "6day") {
-    const customSlot = sched.days[weekday]?.[meal];
-    if (customSlot && (customSlot.dish.trim() || customSlot.items.length > 0)) {
+  if (menu && menu.is_customized) {
+    const sched = menu.menu_days;
+    if (sched.mode === "6day") {
+      const customSlot = sched.days[weekday]?.[meal];
+      if (customSlot && (customSlot.dish.trim() || customSlot.items.length > 0)) {
+        return {
+          entry: customSlot,
+          sourceLabel: `${weekday} (Custom 6-Day)`,
+          sourceDay: weekday,
+        };
+      }
+    }
+    const customThreeDay = sched.days?.[repeatDay]?.[meal];
+    if (customThreeDay && (customThreeDay.dish.trim() || customThreeDay.items.length > 0)) {
+      const rotated = weekday !== repeatDay;
       return {
-        entry: customSlot,
-        sourceLabel: `${weekday} (Custom 6-Day)`,
-        sourceDay: weekday,
+        entry: customThreeDay,
+        sourceLabel: rotated
+          ? `${repeatDay} → ${weekday} (Custom 3-Day)`
+          : `${repeatDay} (Custom 3-Day)`,
+        sourceDay: repeatDay,
       };
     }
   }
 
-  const threeDaySlot = sched?.days?.[repeatDay]?.[meal];
-  if (threeDaySlot && (threeDaySlot.dish.trim() || threeDaySlot.items.length > 0)) {
-    const rotated = weekday !== repeatDay;
-    return {
-      entry: threeDaySlot,
-      sourceLabel: rotated
-        ? `${repeatDay} → ${weekday} (3-Day Repeat)`
-        : `${repeatDay} (3-Day Menu)`,
-      sourceDay: repeatDay,
-    };
-  }
-
-  const masterSlot = FIXED_3DAY_MASTER_MENU[repeatDay][meal];
+  const fixedSlot = fixedMenu[repeatDay][meal];
   return {
-    entry: masterSlot,
+    entry: fixedSlot,
     sourceLabel:
       weekday !== repeatDay
-        ? `${repeatDay} → ${weekday} (Default 3-Day)`
-        : `${repeatDay} (Default 3-Day)`,
+        ? `${repeatDay} → ${weekday} (Fixed 3-Day)`
+        : `${repeatDay} (Fixed 3-Day)`,
     sourceDay: repeatDay,
   };
 }
@@ -343,7 +408,30 @@ export function activeMealsForClient(data: AllData, clientId: string): MealName[
   return ordered.length ? ordered : ["Lunch"];
 }
 
-function coerceSchedule(raw: unknown): ClientMenuSchedule {
+function coerceFixedMenu(raw: unknown): Fixed3DayMenu {
+  const base = cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU);
+  if (!raw || typeof raw !== "object") return base;
+  const obj = raw as Partial<Fixed3DayMenu>;
+  for (const d of WEEKDAYS_3) {
+    if (!obj[d]) continue;
+    for (const m of ["Breakfast", "Lunch", "Dinner"] as MealName[]) {
+      const slot = obj[d]?.[m];
+      if (slot && Array.isArray(slot.items)) {
+        base[d][m] = {
+          dish: slot.dish ?? base[d][m].dish,
+          items: slot.items.map((it) => ({
+            name: String(it.name ?? ""),
+            qty: String(it.qty ?? "0"),
+          })),
+          ...(slot.notes ? { notes: slot.notes } : {}),
+        };
+      }
+    }
+  }
+  return base;
+}
+
+function coerceSchedule(raw: unknown, rowCustomized?: boolean): ClientMenuSchedule {
   if (
     raw &&
     typeof raw === "object" &&
@@ -352,33 +440,87 @@ function coerceSchedule(raw: unknown): ClientMenuSchedule {
     typeof (raw as { days: unknown }).days === "object"
   ) {
     const r = raw as ClientMenuSchedule;
+    const isCustom =
+      typeof rowCustomized === "boolean"
+        ? rowCustomized
+        : typeof r.is_customized === "boolean"
+          ? r.is_customized
+          : r.mode === "6day";
     return {
       mode: r.mode === "6day" ? "6day" : "3day",
+      is_customized: isCustom,
       days: r.days ?? {},
     };
   }
   return buildDefault3DayMenu(["Breakfast", "Lunch", "Dinner"]);
 }
 
-const FALLBACK_KEY = "tfbc_client_menus_fallback_v2";
+const FIXED_FALLBACK_KEY = "tfbc_fixed_menu_fallback_v1";
+const MENUS_FALLBACK_KEY = "tfbc_client_menus_fallback_v2";
 
-function readFallback(): Record<string, ClientMenuRecord> {
+function readFixedFallback(): Fixed3DayMenu {
+  if (typeof window === "undefined") return cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU);
+  try {
+    const raw = window.localStorage.getItem(FIXED_FALLBACK_KEY);
+    return raw ? coerceFixedMenu(JSON.parse(raw)) : cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU);
+  } catch {
+    return cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU);
+  }
+}
+
+function writeFixedFallback(menu: Fixed3DayMenu) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FIXED_FALLBACK_KEY, JSON.stringify(menu));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function readMenusFallback(): Record<string, ClientMenuRecord> {
   if (typeof window === "undefined") return {};
   try {
-    const raw = window.localStorage.getItem(FALLBACK_KEY);
-    return raw ? (JSON.parse(raw) as Record<string, ClientMenuRecord>) : {};
+    const raw = window.localStorage.getItem(MENUS_FALLBACK_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, ClientMenuRecord>;
+    const out: Record<string, ClientMenuRecord> = {};
+    for (const [cid, rec] of Object.entries(parsed)) {
+      const sched = coerceSchedule(rec.menu_days, rec.is_customized);
+      out[cid] = {
+        ...rec,
+        is_customized: Boolean(sched.is_customized),
+        menu_days: sched,
+      };
+    }
+    return out;
   } catch {
     return {};
   }
 }
 
-function writeFallback(map: Record<string, ClientMenuRecord>) {
+function writeMenusFallback(map: Record<string, ClientMenuRecord>) {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(FALLBACK_KEY, JSON.stringify(map));
+    window.localStorage.setItem(MENUS_FALLBACK_KEY, JSON.stringify(map));
   } catch {
     // ignore storage errors
   }
+}
+
+function isMissingRelationOrColError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string; status?: number };
+  const msg = (e.message ?? "").toLowerCase();
+  return (
+    e.code === "PGRST205" ||
+    e.code === "PGRST204" ||
+    e.code === "42P01" ||
+    e.code === "42703" ||
+    e.status === 404 ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table") ||
+    msg.includes("is_customized")
+  );
 }
 
 function isMissingTableError(err: unknown): boolean {
@@ -394,9 +536,39 @@ function isMissingTableError(err: unknown): boolean {
   );
 }
 
+export const fixedMenuKeys = {
+  all: ["fixed-menu"] as const,
+};
+
 export const clientMenuKeys = {
   all: ["client-menus"] as const,
 };
+
+export async function fetchFixedMenu(): Promise<{
+  needsSchemaSetup: boolean;
+  menu: Fixed3DayMenu;
+}> {
+  const { data, error } = await db
+    .from("fb_fixed_menu")
+    .select("*")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error && isMissingTableError(error)) {
+    return { needsSchemaSetup: true, menu: readFixedFallback() };
+  }
+  if (error) throw error;
+  return {
+    needsSchemaSetup: false,
+    menu: data?.menu_data ? coerceFixedMenu(data.menu_data) : cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU),
+  };
+}
+
+export function useFixedMenu() {
+  return useQuery({
+    queryKey: fixedMenuKeys.all,
+    queryFn: fetchFixedMenu,
+  });
+}
 
 export async function fetchClientMenus(): Promise<{
   needsSchemaSetup: boolean;
@@ -404,7 +576,7 @@ export async function fetchClientMenus(): Promise<{
 }> {
   const { data, error } = await db.from("fb_client_menus").select("*");
   if (error && isMissingTableError(error)) {
-    return { needsSchemaSetup: true, byClientId: readFallback() };
+    return { needsSchemaSetup: true, byClientId: readMenusFallback() };
   }
   if (error) throw error;
 
@@ -412,13 +584,16 @@ export async function fetchClientMenus(): Promise<{
   for (const row of (data ?? []) as {
     id: string;
     client_id: string;
+    is_customized?: boolean;
     menu_days: unknown;
     updated_at: string;
   }[]) {
+    const sched = coerceSchedule(row.menu_days, row.is_customized);
     byClientId[row.client_id] = {
       id: row.id,
       client_id: row.client_id,
-      menu_days: coerceSchedule(row.menu_days),
+      is_customized: Boolean(sched.is_customized),
+      menu_days: sched,
       updated_at: row.updated_at,
     };
   }
@@ -443,6 +618,11 @@ export function useRealtimeClientMenusSync(enabled = true) {
         { event: "*", schema: "public", table: "fb_client_menus" },
         () => qc.invalidateQueries({ queryKey: clientMenuKeys.all })
       )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fb_fixed_menu" },
+        () => qc.invalidateQueries({ queryKey: fixedMenuKeys.all })
+      )
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
@@ -454,26 +634,45 @@ export async function saveClientMenu(
   clientId: string,
   schedule: ClientMenuSchedule,
   selectedMeals: MealName[],
-  useFallback: boolean
+  useFallback: boolean,
+  explicitCustomized?: boolean
 ): Promise<void> {
-  const clean = normalizeMenuSchedule(schedule, selectedMeals);
+  const isCustom =
+    typeof explicitCustomized === "boolean"
+      ? explicitCustomized
+      : Boolean(schedule.is_customized || schedule.mode === "6day");
+  const clean = normalizeMenuSchedule(
+    { ...schedule, is_customized: isCustom },
+    selectedMeals
+  );
   const now = new Date().toISOString();
 
   if (useFallback) {
-    const map = readFallback();
+    const map = readMenusFallback();
     map[clientId] = {
       id: map[clientId]?.id ?? crypto.randomUUID(),
       client_id: clientId,
+      is_customized: isCustom,
       menu_days: clean,
       updated_at: now,
     };
-    writeFallback(map);
+    writeMenusFallback(map);
     return;
   }
 
-  const { error } = await db
-    .from("fb_client_menus")
-    .upsert(
+  let { error } = await db.from("fb_client_menus").upsert(
+    {
+      client_id: clientId,
+      menu_days: clean,
+      is_customized: isCustom,
+      updated_at: now,
+    },
+    { onConflict: "client_id" }
+  );
+
+  // If fb_client_menus doesn't have the is_customized column yet, store it inside menu_days JSONB without failing
+  if (error && isMissingRelationOrColError(error) && !isMissingTableError(error)) {
+    const retry = await db.from("fb_client_menus").upsert(
       {
         client_id: clientId,
         menu_days: clean,
@@ -481,18 +680,88 @@ export async function saveClientMenu(
       },
       { onConflict: "client_id" }
     );
+    error = retry.error;
+  }
+
   if (error) {
     if (isMissingTableError(error)) {
-      const map = readFallback();
+      const map = readMenusFallback();
       map[clientId] = {
         id: crypto.randomUUID(),
         client_id: clientId,
+        is_customized: isCustom,
         menu_days: clean,
         updated_at: now,
       };
-      writeFallback(map);
+      writeMenusFallback(map);
       return;
     }
     throw error;
   }
+}
+
+/** Pure selective sync helper: returns only client schedules that should be updated when Fixed Menu changes (is_customized === false). */
+export function buildSyncedClientUpdates(
+  fixedMenu: Fixed3DayMenu,
+  clientData: AllData,
+  existingByClientId: Record<string, ClientMenuRecord>
+): { clientId: string; schedule: ClientMenuSchedule; meals: MealName[] }[] {
+  const updates: { clientId: string; schedule: ClientMenuSchedule; meals: MealName[] }[] = [];
+  for (const client of clientData.clients) {
+    const existing = existingByClientId[client.id];
+    if (existing?.is_customized) continue; // NEVER overwrite customized clients
+    const meals = activeMealsForClient(clientData, client.id);
+    updates.push({
+      clientId: client.id,
+      meals,
+      schedule: buildDefault3DayMenu(meals, fixedMenu),
+    });
+  }
+  return updates;
+}
+
+/** Save the master Fixed Menu and automatically replicate it to all non-customized (is_customized = false) clients. */
+export async function saveFixedMenuAndSync(
+  nextFixedMenu: Fixed3DayMenu,
+  clientData: AllData,
+  existingByClientId: Record<string, ClientMenuRecord>,
+  useFixedFallback: boolean,
+  useMenusFallback: boolean
+): Promise<{ syncedCount: number; skippedCustomizedCount: number }> {
+  const cleanFixed = coerceFixedMenu(nextFixedMenu);
+  const now = new Date().toISOString();
+
+  if (useFixedFallback) {
+    writeFixedFallback(cleanFixed);
+  } else {
+    const { error } = await db.from("fb_fixed_menu").upsert(
+      {
+        id: 1,
+        menu_data: cleanFixed,
+        updated_at: now,
+      },
+      { onConflict: "id" }
+    );
+    if (error) {
+      if (isMissingTableError(error)) {
+        writeFixedFallback(cleanFixed);
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  const updates = buildSyncedClientUpdates(cleanFixed, clientData, existingByClientId);
+  const skippedCustomizedCount = clientData.clients.filter(
+    (c) => existingByClientId[c.id]?.is_customized
+  ).length;
+
+  for (const u of updates) {
+    await saveClientMenu(u.clientId, u.schedule, u.meals, useMenusFallback, false);
+  }
+
+  return {
+    syncedCount: updates.length,
+    skippedCustomizedCount,
+  };
 }
