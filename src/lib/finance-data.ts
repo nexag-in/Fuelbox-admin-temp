@@ -1,0 +1,838 @@
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { supabase } from "@/integrations/supabase/client";
+import type { FinAccount } from "./finance-utils";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
+export const FINANCE_SETUP_SQL = `-- Non-destructive migration for FuelBox Client Finance modules
+CREATE TABLE IF NOT EXISTS public.fb_allocation_settings (
+  id INT PRIMARY KEY DEFAULT 1,
+  product_per_box NUMERIC(12,2) NOT NULL DEFAULT 20,
+  profit_per_box NUMERIC(12,2) NOT NULL DEFAULT 100,
+  food_open_pct NUMERIC(5,2) NOT NULL DEFAULT 70,
+  food_reserve_pct NUMERIC(5,2) NOT NULL DEFAULT 30,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO public.fb_allocation_settings (id, product_per_box, profit_per_box, food_open_pct, food_reserve_pct)
+VALUES (1, 20, 100, 70, 30) ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.fb_opening_balances (
+  account TEXT PRIMARY KEY CHECK (account IN ('product', 'profit', 'food')),
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO public.fb_opening_balances (account, amount) VALUES ('product', 0), ('profit', 0), ('food', 0)
+ON CONFLICT (account) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public.fb_finance_allocations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  txn_id TEXT NOT NULL,
+  client_id UUID REFERENCES public.clients(id) ON DELETE SET NULL,
+  subscription_id UUID REFERENCES public.subscriptions(id) ON DELETE SET NULL,
+  payment_id UUID REFERENCES public.payments(id) ON DELETE SET NULL,
+  client_name TEXT NOT NULL DEFAULT '',
+  client_code TEXT NOT NULL DEFAULT '',
+  client_phone TEXT NOT NULL DEFAULT '',
+  kind VARCHAR(20) NOT NULL DEFAULT 'package',
+  boxes INT NOT NULL DEFAULT 0,
+  paid_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  product_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  profit_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  food_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  food_open_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  food_reserve_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  payment_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  method TEXT NOT NULL DEFAULT 'UPI',
+  notes TEXT NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  removed_reason TEXT,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.fb_finance_expenses (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  txn_id TEXT NOT NULL,
+  account TEXT NOT NULL CHECK (account IN ('product', 'profit', 'food')),
+  uses_reserve BOOLEAN NOT NULL DEFAULT false,
+  category TEXT NOT NULL,
+  party TEXT NOT NULL DEFAULT '',
+  item_name TEXT NOT NULL DEFAULT '',
+  description TEXT NOT NULL DEFAULT '',
+  quantity NUMERIC(12,3),
+  unit TEXT NOT NULL DEFAULT '',
+  amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  expense_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  notes TEXT NOT NULL DEFAULT '',
+  bill_path TEXT,
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  removed_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS public.fb_manual_income (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  kind VARCHAR(20) NOT NULL CHECK (kind IN ('receivable', 'received')),
+  party TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  expected_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  received_amount NUMERIC(12,2) NOT NULL DEFAULT 0,
+  entry_date DATE NOT NULL DEFAULT CURRENT_DATE,
+  notes TEXT NOT NULL DEFAULT '',
+  status VARCHAR(20) NOT NULL DEFAULT 'active',
+  removed_reason TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.fb_allocation_settings, public.fb_opening_balances,
+  public.fb_finance_allocations, public.fb_finance_expenses, public.fb_manual_income
+TO anon, authenticated;
+
+ALTER TABLE public.fb_allocation_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fb_opening_balances ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fb_finance_allocations ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fb_finance_expenses ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.fb_manual_income ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "open access" ON public.fb_allocation_settings FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "open access" ON public.fb_opening_balances FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "open access" ON public.fb_finance_allocations FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "open access" ON public.fb_finance_expenses FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);
+CREATE POLICY "open access" ON public.fb_manual_income FOR ALL TO anon, authenticated USING (true) WITH CHECK (true);`;
+
+export type AllocationSettings = {
+  id: number;
+  product_per_box: number;
+  profit_per_box: number;
+  food_open_pct: number;
+  food_reserve_pct: number;
+  updated_at: string;
+};
+
+export type OpeningBalanceRow = {
+  account: FinAccount;
+  amount: number;
+  updated_at: string;
+};
+
+export type FinanceAllocationRow = {
+  id: string;
+  txn_id: string;
+  client_id: string | null;
+  subscription_id: string | null;
+  payment_id: string | null;
+  client_name: string;
+  client_code: string;
+  client_phone: string;
+  kind: "trial" | "package" | "balance";
+  boxes: number;
+  paid_amount: number;
+  product_amount: number;
+  profit_amount: number;
+  food_amount: number;
+  food_open_amount: number;
+  food_reserve_amount: number;
+  payment_date: string;
+  method: string;
+  notes: string;
+  status: "active" | "removed";
+  removed_reason: string | null;
+  active: boolean;
+  created_at: string;
+};
+
+export type FinanceExpenseRow = {
+  id: string;
+  txn_id: string;
+  account: FinAccount;
+  uses_reserve: boolean;
+  category: string;
+  party: string;
+  item_name: string;
+  description: string;
+  quantity: number | null;
+  unit: string;
+  amount: number;
+  expense_date: string;
+  notes: string;
+  bill_path: string | null;
+  status: "active" | "removed";
+  removed_reason: string | null;
+  created_at: string;
+};
+
+export type ManualIncomeRow = {
+  id: string;
+  kind: "receivable" | "received";
+  party: string;
+  description: string;
+  expected_amount: number;
+  received_amount: number;
+  entry_date: string;
+  notes: string;
+  status: "active" | "removed";
+  removed_reason: string | null;
+  created_at: string;
+};
+
+export type AccountSummary = {
+  opening: number;
+  allocated: number;
+  expenses: number;
+  purchases: number;
+  balance: number;
+  foodOpenAllocated: number;
+  foodReserveAllocated: number;
+  foodOpenExpenses: number;
+  foodReserveExpenses: number;
+  foodOpenBalance: number;
+  foodReserveBalance: number;
+};
+
+export type FinanceData = {
+  needsSchemaSetup: boolean;
+  settings: AllocationSettings;
+  openingBalances: Record<FinAccount, number>;
+  allocations: FinanceAllocationRow[];
+  expenses: FinanceExpenseRow[];
+  manualIncome: ManualIncomeRow[];
+};
+
+const FALLBACK_KEY = "tfbc_finance_fallback_v1";
+
+function defaultFallbackState(): Omit<FinanceData, "needsSchemaSetup"> {
+  return {
+    settings: {
+      id: 1,
+      product_per_box: 20,
+      profit_per_box: 100,
+      food_open_pct: 70,
+      food_reserve_pct: 30,
+      updated_at: new Date().toISOString(),
+    },
+    openingBalances: { product: 0, profit: 0, food: 0 },
+    allocations: [],
+    expenses: [],
+    manualIncome: [],
+  };
+}
+
+function readFallback(): Omit<FinanceData, "needsSchemaSetup"> {
+  if (typeof window === "undefined") return defaultFallbackState();
+  try {
+    const raw = window.localStorage.getItem(FALLBACK_KEY);
+    if (!raw) return defaultFallbackState();
+    const parsed = JSON.parse(raw);
+    return {
+      ...defaultFallbackState(),
+      ...parsed,
+    };
+  } catch {
+    return defaultFallbackState();
+  }
+}
+
+function writeFallback(next: Omit<FinanceData, "needsSchemaSetup">) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FALLBACK_KEY, JSON.stringify(next));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+function isMissingTableError(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const e = err as { code?: string; message?: string; status?: number };
+  const msg = (e.message ?? "").toLowerCase();
+  return (
+    e.code === "PGRST205" ||
+    e.code === "42P01" ||
+    e.status === 404 ||
+    msg.includes("does not exist") ||
+    msg.includes("could not find the table")
+  );
+}
+
+export const financeKeys = {
+  all: ["finance-all"] as const,
+};
+
+function makeTxn(prefix: string) {
+  const d = new Date();
+  const ymd = `${d.getFullYear().toString().slice(-2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  return `${prefix}-${ymd}-${rand}`;
+}
+
+export async function fetchFinanceData(): Promise<FinanceData> {
+  const [setRes, obRes, alRes, exRes, incRes] = await Promise.all([
+    db.from("fb_allocation_settings").select("*").eq("id", 1).maybeSingle(),
+    db.from("fb_opening_balances").select("*"),
+    db
+      .from("fb_finance_allocations")
+      .select("*")
+      .order("payment_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(5000),
+    db
+      .from("fb_finance_expenses")
+      .select("*")
+      .order("expense_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(5000),
+    db
+      .from("fb_manual_income")
+      .select("*")
+      .order("entry_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(5000),
+  ]);
+
+  const missing = [setRes, obRes, alRes, exRes, incRes].some(
+    (r) => r.error && isMissingTableError(r.error)
+  );
+  if (missing) {
+    return {
+      needsSchemaSetup: true,
+      ...readFallback(),
+    };
+  }
+  for (const r of [setRes, obRes, alRes, exRes, incRes]) {
+    if (r.error) throw r.error;
+  }
+
+  const ob: Record<FinAccount, number> = { product: 0, profit: 0, food: 0 };
+  for (const row of (obRes.data ?? []) as OpeningBalanceRow[]) {
+    ob[row.account] = Number(row.amount || 0);
+  }
+
+  const sRow = setRes.data;
+  const settings: AllocationSettings = sRow
+    ? {
+        id: Number(sRow.id ?? 1),
+        product_per_box: Number(sRow.product_per_box ?? 20),
+        profit_per_box: Number(sRow.profit_per_box ?? 100),
+        food_open_pct: Number(sRow.food_open_pct ?? 70),
+        food_reserve_pct: Number(sRow.food_reserve_pct ?? 30),
+        updated_at: sRow.updated_at ?? new Date().toISOString(),
+      }
+    : defaultFallbackState().settings;
+
+  const allocations: FinanceAllocationRow[] = (alRes.data ?? []).map(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (a: any) => ({
+      ...a,
+      boxes: Number(a.boxes ?? 0),
+      paid_amount: Number(a.paid_amount ?? 0),
+      product_amount: Number(a.product_amount ?? 0),
+      profit_amount: Number(a.profit_amount ?? 0),
+      food_amount: Number(a.food_amount ?? 0),
+      food_open_amount: Number(a.food_open_amount ?? 0),
+      food_reserve_amount: Number(a.food_reserve_amount ?? 0),
+    })
+  );
+
+  const expenses: FinanceExpenseRow[] = (exRes.data ?? []).map(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (e: any) => ({
+      ...e,
+      quantity: e.quantity == null ? null : Number(e.quantity),
+      amount: Number(e.amount ?? 0),
+      uses_reserve: Boolean(e.uses_reserve),
+    })
+  );
+
+  const manualIncome: ManualIncomeRow[] = (incRes.data ?? []).map(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (m: any) => ({
+      ...m,
+      expected_amount: Number(m.expected_amount ?? 0),
+      received_amount: Number(m.received_amount ?? 0),
+    })
+  );
+
+  return {
+    needsSchemaSetup: false,
+    settings,
+    openingBalances: ob,
+    allocations,
+    expenses,
+    manualIncome,
+  };
+}
+
+export function useFinanceData() {
+  return useQuery({
+    queryKey: financeKeys.all,
+    queryFn: fetchFinanceData,
+  });
+}
+
+export function useInvalidateFinance() {
+  const qc = useQueryClient();
+  return () => {
+    qc.invalidateQueries({ queryKey: financeKeys.all });
+    qc.invalidateQueries({ queryKey: ["all"] });
+  };
+}
+
+export function useRealtimeFinanceSync(enabled = true) {
+  const qc = useQueryClient();
+  useEffect(() => {
+    if (!enabled) return;
+    const ch = supabase
+      .channel(`tfbc-fin-${Math.random().toString(36).slice(2)}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fb_finance_allocations" },
+        () => qc.invalidateQueries({ queryKey: financeKeys.all })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fb_finance_expenses" },
+        () => qc.invalidateQueries({ queryKey: financeKeys.all })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fb_opening_balances" },
+        () => qc.invalidateQueries({ queryKey: financeKeys.all })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fb_manual_income" },
+        () => qc.invalidateQueries({ queryKey: financeKeys.all })
+      )
+      .subscribe();
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [qc, enabled]);
+}
+
+export function computeAccountSummary(
+  data: FinanceData | undefined,
+  account: FinAccount
+): AccountSummary {
+  if (!data) {
+    return {
+      opening: 0,
+      allocated: 0,
+      expenses: 0,
+      purchases: 0,
+      balance: 0,
+      foodOpenAllocated: 0,
+      foodReserveAllocated: 0,
+      foodOpenExpenses: 0,
+      foodReserveExpenses: 0,
+      foodOpenBalance: 0,
+      foodReserveBalance: 0,
+    };
+  }
+  const opening = Number(data.openingBalances[account] ?? 0);
+  const activeAllocs = data.allocations.filter((a) => a.status === "active" && a.active);
+  const activeExps = data.expenses.filter(
+    (e) => e.status === "active" && e.account === account
+  );
+
+  const allocated = activeAllocs.reduce((s, a) => {
+    if (account === "product") return s + Number(a.product_amount);
+    if (account === "profit") return s + Number(a.profit_amount);
+    return s + Number(a.food_amount);
+  }, 0);
+
+  const expenses = activeExps.reduce((s, e) => s + Number(e.amount), 0);
+  const purchases = activeExps.length;
+  const balance = opening + allocated - expenses;
+
+  const foodOpenAllocated = activeAllocs.reduce(
+    (s, a) => s + Number(a.food_open_amount || 0),
+    0
+  );
+  const foodReserveAllocated = activeAllocs.reduce(
+    (s, a) => s + Number(a.food_reserve_amount || 0),
+    0
+  );
+  const foodExps = data.expenses.filter(
+    (e) => e.status === "active" && e.account === "food"
+  );
+  const foodOpenExpenses = foodExps
+    .filter((e) => !e.uses_reserve)
+    .reduce((s, e) => s + Number(e.amount), 0);
+  const foodReserveExpenses = foodExps
+    .filter((e) => e.uses_reserve)
+    .reduce((s, e) => s + Number(e.amount), 0);
+
+  return {
+    opening,
+    allocated,
+    expenses,
+    purchases,
+    balance,
+    foodOpenAllocated,
+    foodReserveAllocated,
+    foodOpenExpenses,
+    foodReserveExpenses,
+    foodOpenBalance: opening + foodOpenAllocated - foodOpenExpenses,
+    foodReserveBalance: foodReserveAllocated - foodReserveExpenses,
+  };
+}
+
+export type SaveAllocationInput = {
+  clientId: string;
+  clientName: string;
+  clientCode: string;
+  clientPhone: string;
+  subscriptionId?: string | null;
+  paymentId?: string | null;
+  kind: "trial" | "package" | "balance";
+  boxes: number;
+  paidAmount: number;
+  productAmount: number;
+  profitAmount: number;
+  foodOpenAmount: number;
+  foodReserveAmount: number;
+  paymentDate: string;
+  method: string;
+  notes: string;
+};
+
+export async function saveManualAllocation(
+  input: SaveAllocationInput,
+  useFallback: boolean
+): Promise<FinanceAllocationRow> {
+  const foodAmount = Number(input.foodOpenAmount) + Number(input.foodReserveAmount);
+  const payload = {
+    txn_id: makeTxn("PAY"),
+    client_id: input.clientId || null,
+    subscription_id: input.subscriptionId ?? null,
+    payment_id: input.paymentId ?? null,
+    client_name: input.clientName,
+    client_code: input.clientCode,
+    client_phone: input.clientPhone,
+    kind: input.kind,
+    boxes: Math.max(0, Math.round(Number(input.boxes) || 0)),
+    paid_amount: Number(input.paidAmount),
+    product_amount: Number(input.productAmount),
+    profit_amount: Number(input.profitAmount),
+    food_amount: foodAmount,
+    food_open_amount: Number(input.foodOpenAmount),
+    food_reserve_amount: Number(input.foodReserveAmount),
+    payment_date: input.paymentDate,
+    method: input.method,
+    notes: input.notes,
+    status: "active" as const,
+    removed_reason: null,
+    active: true,
+  };
+
+  if (useFallback) {
+    const fb = readFallback();
+    const row: FinanceAllocationRow = {
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+      ...payload,
+    };
+    fb.allocations = [row, ...fb.allocations];
+    writeFallback(fb);
+    return row;
+  }
+
+  const { data, error } = await db
+    .from("fb_finance_allocations")
+    .insert(payload)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as FinanceAllocationRow;
+}
+
+export async function updateManualAllocation(
+  id: string,
+  patch: {
+    paid_amount: number;
+    product_amount: number;
+    profit_amount: number;
+    food_open_amount: number;
+    food_reserve_amount: number;
+    payment_date: string;
+    method: string;
+    notes: string;
+  },
+  useFallback: boolean
+) {
+  const food_amount =
+    Number(patch.food_open_amount) + Number(patch.food_reserve_amount);
+  const next = { ...patch, food_amount };
+  if (useFallback) {
+    const fb = readFallback();
+    fb.allocations = fb.allocations.map((a) =>
+      a.id === id ? { ...a, ...next } : a
+    );
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_finance_allocations")
+    .update(next)
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function removeManualAllocation(
+  id: string,
+  reason: string,
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.allocations = fb.allocations.map((a) =>
+      a.id === id
+        ? { ...a, status: "removed", active: false, removed_reason: reason }
+        : a
+    );
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_finance_allocations")
+    .update({ status: "removed", active: false, removed_reason: reason })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export type AddExpenseInput = {
+  account: FinAccount;
+  uses_reserve?: boolean;
+  category: string;
+  party: string;
+  item_name: string;
+  description: string;
+  quantity: number | null;
+  unit: string;
+  amount: number;
+  expense_date: string;
+  notes: string;
+  bill_path?: string | null;
+};
+
+export async function addFinanceExpense(
+  input: AddExpenseInput,
+  useFallback: boolean
+): Promise<FinanceExpenseRow> {
+  const prefix =
+    input.account === "product"
+      ? "PRD"
+      : input.account === "profit"
+        ? "PRF"
+        : "FOD";
+  const payload = {
+    txn_id: makeTxn(prefix),
+    account: input.account,
+    uses_reserve: Boolean(input.uses_reserve),
+    category: input.category,
+    party: input.party,
+    item_name: input.item_name,
+    description: input.description,
+    quantity: input.quantity,
+    unit: input.unit,
+    amount: Number(input.amount),
+    expense_date: input.expense_date,
+    notes: input.notes,
+    bill_path: input.bill_path ?? null,
+    status: "active" as const,
+    removed_reason: null,
+  };
+  if (useFallback) {
+    const fb = readFallback();
+    const row: FinanceExpenseRow = {
+      id: crypto.randomUUID(),
+      created_at: new Date().toISOString(),
+      ...payload,
+    };
+    fb.expenses = [row, ...fb.expenses];
+    writeFallback(fb);
+    return row;
+  }
+  const { data, error } = await db
+    .from("fb_finance_expenses")
+    .insert(payload)
+    .select()
+    .single();
+  if (error) throw error;
+  return data as FinanceExpenseRow;
+}
+
+export async function updateFinanceExpense(
+  id: string,
+  patch: Partial<AddExpenseInput>,
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.expenses = fb.expenses.map((e) =>
+      e.id === id ? { ...e, ...patch } : e
+    );
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_finance_expenses")
+    .update(patch)
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function removeFinanceExpense(
+  id: string,
+  reason: string,
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.expenses = fb.expenses.map((e) =>
+      e.id === id ? { ...e, status: "removed", removed_reason: reason } : e
+    );
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_finance_expenses")
+    .update({ status: "removed", removed_reason: reason })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function setOpeningBalance(
+  account: FinAccount,
+  amount: number,
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.openingBalances[account] = Number(amount);
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_opening_balances")
+    .upsert(
+      { account, amount: Number(amount), updated_at: new Date().toISOString() },
+      { onConflict: "account" }
+    );
+  if (error) throw error;
+}
+
+export async function addManualIncome(
+  input: {
+    kind: "receivable" | "received";
+    party: string;
+    description: string;
+    expected_amount: number;
+    received_amount: number;
+    entry_date: string;
+    notes: string;
+  },
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    const row: ManualIncomeRow = {
+      id: crypto.randomUUID(),
+      ...input,
+      status: "active",
+      removed_reason: null,
+      created_at: new Date().toISOString(),
+    };
+    fb.manualIncome = [row, ...fb.manualIncome];
+    writeFallback(fb);
+    return row;
+  }
+  const { data, error } = await db
+    .from("fb_manual_income")
+    .insert({ ...input, status: "active" })
+    .select()
+    .single();
+  if (error) throw error;
+  return data as ManualIncomeRow;
+}
+
+export async function updateManualIncome(
+  id: string,
+  patch: Partial<{
+    kind: "receivable" | "received";
+    party: string;
+    description: string;
+    expected_amount: number;
+    received_amount: number;
+    entry_date: string;
+    notes: string;
+  }>,
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.manualIncome = fb.manualIncome.map((m) =>
+      m.id === id ? { ...m, ...patch } : m
+    );
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_manual_income")
+    .update(patch)
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function removeManualIncome(
+  id: string,
+  reason: string,
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.manualIncome = fb.manualIncome.map((m) =>
+      m.id === id ? { ...m, status: "removed", removed_reason: reason } : m
+    );
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_manual_income")
+    .update({ status: "removed", removed_reason: reason })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+export async function updateAllocationSettings(
+  patch: {
+    product_per_box: number;
+    profit_per_box: number;
+    food_open_pct: number;
+    food_reserve_pct: number;
+  },
+  useFallback: boolean
+) {
+  if (useFallback) {
+    const fb = readFallback();
+    fb.settings = {
+      ...fb.settings,
+      ...patch,
+      updated_at: new Date().toISOString(),
+    };
+    writeFallback(fb);
+    return;
+  }
+  const { error } = await db
+    .from("fb_allocation_settings")
+    .upsert({
+      id: 1,
+      ...patch,
+      updated_at: new Date().toISOString(),
+    });
+  if (error) throw error;
+}

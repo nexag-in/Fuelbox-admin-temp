@@ -1,0 +1,1 @@
+ALTER FUNCTION public.peek_next_client_code() SECURITY INVOKER;
