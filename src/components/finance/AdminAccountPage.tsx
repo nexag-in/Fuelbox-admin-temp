@@ -15,6 +15,7 @@ import {
   ExpenseHistory,
 } from "./AccountViews";
 import { ExpenseForm } from "./ExpenseForm";
+import { FoodDailyCheckBanner } from "./FoodDailyCheckBanner";
 import { FinancePeriodBar, SchemaSetupNotice, useFinanceDateFilter } from "./FinanceUi";
 import { rupee, type FinAccount } from "@/lib/finance-utils";
 import {
@@ -54,6 +55,11 @@ export function AdminAccountPage({ account }: { account: FinAccount }) {
   return (
     <div className="mx-auto max-w-6xl">
       <SchemaSetupNotice needsSchemaSetup={fin?.needsSchemaSetup} />
+      {account === "food" && (
+        <div className="mb-4">
+          <FoodDailyCheckBanner />
+        </div>
+      )}
       <Tabs defaultValue="dash">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <TabsList className="flex-wrap">

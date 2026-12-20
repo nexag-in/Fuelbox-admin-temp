@@ -196,6 +196,12 @@ export type AccountSummary = {
   foodReserveBalance: number;
 };
 
+export type DailyFoodCheckRow = {
+  check_date: string;
+  no_expense: boolean;
+  updated_at: string;
+};
+
 export type FinanceData = {
   needsSchemaSetup: boolean;
   settings: AllocationSettings;
@@ -203,9 +209,30 @@ export type FinanceData = {
   allocations: FinanceAllocationRow[];
   expenses: FinanceExpenseRow[];
   manualIncome: ManualIncomeRow[];
+  dailyFoodChecks?: DailyFoodCheckRow[];
 };
 
 const FALLBACK_KEY = "tfbc_finance_fallback_v1";
+const FOOD_CHECK_FALLBACK_KEY = "tfbc_daily_food_checks_fallback_v1";
+
+function readFoodCheckFallback(): DailyFoodCheckRow[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(FOOD_CHECK_FALLBACK_KEY);
+    return raw ? (JSON.parse(raw) as DailyFoodCheckRow[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeFoodCheckFallback(rows: DailyFoodCheckRow[]) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(FOOD_CHECK_FALLBACK_KEY, JSON.stringify(rows));
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function defaultFallbackState(): Omit<FinanceData, "needsSchemaSetup"> {
   return {
@@ -314,11 +341,26 @@ export async function fetchFinanceData(): Promise<FinanceData> {
     return {
       needsSchemaSetup: true,
       ...readFallback(),
+      dailyFoodChecks: readFoodCheckFallback(),
     };
   }
   for (const r of [setRes, obRes, alRes, exRes, incRes]) {
     if (r.error) throw r.error;
   }
+
+  const chkRes = await db
+    .from("fb_daily_food_checks")
+    .select("*")
+    .order("check_date", { ascending: false })
+    .limit(1000);
+  const dailyFoodChecks: DailyFoodCheckRow[] =
+    chkRes.error && isMissingTableError(chkRes.error)
+      ? readFoodCheckFallback()
+      : ((chkRes.data ?? []) as DailyFoodCheckRow[]).map((c) => ({
+          check_date: String(c.check_date).slice(0, 10),
+          no_expense: Boolean(c.no_expense),
+          updated_at: c.updated_at ?? new Date().toISOString(),
+        }));
 
   const ob: Record<FinAccount, number> = {
     product: 0,
@@ -384,7 +426,40 @@ export async function fetchFinanceData(): Promise<FinanceData> {
     allocations,
     expenses,
     manualIncome,
+    dailyFoodChecks,
   };
+}
+
+export async function setFoodNoExpenseForDate(
+  date: string,
+  noExpense: boolean,
+  useFallback: boolean
+): Promise<void> {
+  const now = new Date().toISOString();
+  const upsertFallback = () => {
+    const existing = readFoodCheckFallback().filter((r) => r.check_date !== date);
+    writeFoodCheckFallback([
+      { check_date: date, no_expense: noExpense, updated_at: now },
+      ...existing,
+    ]);
+  };
+  if (useFallback) {
+    upsertFallback();
+    return;
+  }
+  const { error } = await db
+    .from("fb_daily_food_checks")
+    .upsert(
+      { check_date: date, no_expense: noExpense, updated_at: now },
+      { onConflict: "check_date" }
+    );
+  if (error) {
+    if (isMissingTableError(error)) {
+      upsertFallback();
+      return;
+    }
+    throw error;
+  }
 }
 
 export function useFinanceData() {
@@ -426,6 +501,11 @@ export function useRealtimeFinanceSync(enabled = true) {
       .on(
         "postgres_changes",
         { event: "*", schema: "public", table: "fb_manual_income" },
+        () => qc.invalidateQueries({ queryKey: financeKeys.all })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "fb_daily_food_checks" },
         () => qc.invalidateQueries({ queryKey: financeKeys.all })
       )
       .subscribe();

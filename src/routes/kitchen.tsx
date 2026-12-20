@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { CalendarDays, Package, UtensilsCrossed } from "lucide-react";
 import { DietTag } from "@/components/AppShell";
 import { ClientMenuDialog } from "@/components/ClientMenuDialog";
+import { FoodDailyCheckBanner } from "@/components/finance/FoodDailyCheckBanner";
 import { MenuSetupNotice } from "@/components/Step5MenuEditor";
 import {
   allDataQuery,
@@ -223,6 +224,7 @@ function KitchenDashboard() {
           menusData?.needsSchemaSetup || fixedData?.needsSchemaSetup
         )}
       />
+      <FoodDailyCheckBanner date={date} />
 
       <div className="flex flex-wrap items-center gap-2 pb-1">
         {[today, tomorrow].map((d, i) => (

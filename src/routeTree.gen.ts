@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as EodRouteImport } from './routes/eod'
 import { Route as FixedMenuRouteImport } from './routes/fixed-menu'
 import { Route as KitchenRouteImport } from './routes/kitchen'
 import { Route as StatusRouteImport } from './routes/status'
@@ -32,6 +33,11 @@ import { Route as FinanceReportsRouteImport } from './routes/finance.reports'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EodRoute = EodRouteImport.update({
+  id: '/eod',
+  path: '/eod',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FixedMenuRoute = FixedMenuRouteImport.update({
@@ -127,6 +133,7 @@ const FinanceReportsRoute = FinanceReportsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/eod': typeof EodRoute
   '/fixed-menu': typeof FixedMenuRoute
   '/kitchen': typeof KitchenRoute
   '/status': typeof StatusRoute
@@ -148,6 +155,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/eod': typeof EodRoute
   '/fixed-menu': typeof FixedMenuRoute
   '/kitchen': typeof KitchenRoute
   '/status': typeof StatusRoute
@@ -170,6 +178,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/eod': typeof EodRoute
   '/fixed-menu': typeof FixedMenuRoute
   '/kitchen': typeof KitchenRoute
   '/status': typeof StatusRoute
@@ -193,6 +202,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/eod'
     | '/fixed-menu'
     | '/kitchen'
     | '/status'
@@ -214,6 +224,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/eod'
     | '/fixed-menu'
     | '/kitchen'
     | '/status'
@@ -235,6 +246,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/eod'
     | '/fixed-menu'
     | '/kitchen'
     | '/status'
@@ -257,6 +269,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  EodRoute: typeof EodRoute
   FixedMenuRoute: typeof FixedMenuRoute
   KitchenRoute: typeof KitchenRoute
   StatusRoute: typeof StatusRoute
@@ -284,6 +297,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/eod': {
+      id: '/eod'
+      path: '/eod'
+      fullPath: '/eod'
+      preLoaderRoute: typeof EodRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/fixed-menu': {
@@ -417,6 +437,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  EodRoute: EodRoute,
   FixedMenuRoute: FixedMenuRoute,
   KitchenRoute: KitchenRoute,
   StatusRoute: StatusRoute,

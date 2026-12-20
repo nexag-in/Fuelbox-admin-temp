@@ -8,6 +8,7 @@ import {
   ClipboardCheck,
   Download,
   FileBarChart,
+  FileCheck2,
   HandCoins,
   History,
   LayoutDashboard,
@@ -32,6 +33,7 @@ const NAV = [
   { to: "/clients/new", label: "New Client", icon: UserPlus },
   { to: "/tracking", label: "Tracking", icon: CalendarCheck },
   { to: "/status", label: "Status", icon: ClipboardCheck },
+  { to: "/eod", label: "EOD", icon: FileCheck2 },
   { to: "/kitchen", label: "Kitchen Dashboard", icon: ChefHat },
   { to: "/fixed-menu", label: "Fixed Menu", icon: BookOpen },
 ] as const;
