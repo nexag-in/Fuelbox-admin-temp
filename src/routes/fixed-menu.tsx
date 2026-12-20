@@ -4,10 +4,12 @@ import { useEffect, useState } from "react";
 import { CheckCircle2, Loader2, Plus, RotateCcw, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Section } from "@/components/AppShell";
+import { IngredientCombobox } from "@/components/IngredientCombobox";
 import { MenuSetupNotice } from "@/components/Step5MenuEditor";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { applyIngredientSelectionToMeal } from "@/lib/ingredients";
 import { allDataQuery } from "@/lib/data";
 import {
   clientMenuKeys,
@@ -256,19 +258,25 @@ function FixedMenuPage() {
                           >
                             <div className="flex items-center gap-1.5">
                               <Label className="sr-only">Item name</Label>
-                              <Input
+                              <IngredientCombobox
                                 value={item.name}
-                                placeholder="Item name"
-                                className="h-8 text-sm font-medium"
-                                onChange={(e) =>
-                                  updateSlot(day, meal, (prev) => ({
-                                    ...prev,
-                                    items: prev.items.map((it, j) =>
-                                      j === idx
-                                        ? { ...it, name: e.target.value }
-                                        : it
-                                    ),
-                                  }))
+                                otherNamesInMeal={slot.items
+                                  .filter((_, j) => j !== idx)
+                                  .map((it) => it.name)}
+                                onSelect={(chosen) =>
+                                  updateSlot(day, meal, (prev) => {
+                                    const res = applyIngredientSelectionToMeal(
+                                      prev.items,
+                                      idx,
+                                      chosen
+                                    );
+                                    if (res.merged) {
+                                      toast.info(
+                                        `Merged into existing ${res.finalName} row in ${meal}`
+                                      );
+                                    }
+                                    return { ...prev, items: res.items };
+                                  })
                                 }
                               />
                               <Button

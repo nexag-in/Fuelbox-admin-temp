@@ -29,7 +29,7 @@ const rujithMonBreakfast: MealMenuSlotEntry = {
   items: [
     { name: "Black Chana", qty: "50g" },
     { name: "Oats", qty: "50g" },
-    { name: "Whole Egg", qty: "2 pcs" },
+    { name: "Egg", qty: "2 pcs" },
     { name: "Fruits", qty: "100g" },
   ],
 };
@@ -39,7 +39,7 @@ const rujithTueBreakfast: MealMenuSlotEntry = {
   items: [
     { name: "White Chana", qty: "50g" },
     { name: "Aval", qty: "50g" },
-    { name: "Whole Egg", qty: "2 pcs" },
+    { name: "Egg", qty: "2 pcs" },
     { name: "Fruits", qty: "100g" },
   ],
 };
@@ -47,7 +47,8 @@ const rujithTueBreakfast: MealMenuSlotEntry = {
 const rujithWedBreakfast: MealMenuSlotEntry = {
   dish: "Bread Omelette & Green Gram",
   items: [
-    { name: "Bread Omelette", qty: "Eggs 2 pcs, Bread 2 pcs" },
+    { name: "Bread", qty: "2 pcs" },
+    { name: "Egg", qty: "2 pcs" },
     { name: "Green Gram", qty: "50g" },
     { name: "Dates", qty: "4 pcs" },
     { name: "Fruits", qty: "100g" },
@@ -67,7 +68,8 @@ const harishLunchAllDays: MealMenuSlotEntry = {
 const harishMonDinner: MealMenuSlotEntry = {
   dish: "Soya Omelette & Chicken",
   items: [
-    { name: "Soya Omelette", qty: "Soya 50g, Eggs 2 pcs" },
+    { name: "Soya", qty: "50g" },
+    { name: "Egg", qty: "2 pcs" },
     { name: "Chicken", qty: "150g" },
     { name: "Green Gram", qty: "50g" },
     { name: "Fruits", qty: "100g" },
@@ -77,10 +79,11 @@ const harishMonDinner: MealMenuSlotEntry = {
 const harishTueDinner: MealMenuSlotEntry = {
   dish: "Green Gram Dosa & Chicken",
   items: [
-    { name: "Green Gram Dosa", qty: "Green Gram 50g, Eggs 2 pcs, Oats 50g" },
+    { name: "Green Gram", qty: "50g" },
+    { name: "Egg", qty: "3 pcs" },
+    { name: "Oats", qty: "50g" },
     { name: "Chicken", qty: "150g" },
     { name: "Kidney Beans", qty: "50g" },
-    { name: "Whole Egg", qty: "1 pc" },
     { name: "Fruits", qty: "100g" },
   ],
 };
@@ -88,10 +91,11 @@ const harishTueDinner: MealMenuSlotEntry = {
 const harishWedDinner: MealMenuSlotEntry = {
   dish: "Pancake & Chicken",
   items: [
-    { name: "Pancake", qty: "Oats 50g, Banana 1 pc, Eggs 2 pcs" },
+    { name: "Oats", qty: "50g" },
+    { name: "Banana", qty: "1 pc" },
+    { name: "Egg", qty: "3 pcs" },
     { name: "Chicken", qty: "150g" },
     { name: "White Chana", qty: "50g" },
-    { name: "Whole Egg", qty: "1 pc" },
     { name: "Fruits", qty: "100g" },
   ],
 };
@@ -228,7 +232,7 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
           Breakfast: {
             dish: "White Chana, Aval & Milk",
             items: [
-              { name: "Whole Egg", qty: "1 pc" },
+              { name: "Egg", qty: "1 pc" },
               { name: "White Chana", qty: "50g" },
               { name: "Aval", qty: "50g" },
               { name: "Fruits", qty: "100g" },
@@ -238,7 +242,7 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
           Lunch: {
             dish: "Chapati & Paneer",
             items: [
-              { name: "Whole Egg", qty: "1 pc" },
+              { name: "Egg", qty: "1 pc" },
               { name: "Chapati", qty: "3 pcs" },
               { name: "Paneer", qty: "155g" },
               { name: "Veggies", qty: "100g" },
@@ -248,7 +252,7 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
           Dinner: {
             dish: "Green Gram, Oats & Kidney Beans",
             items: [
-              { name: "Whole Egg", qty: "1 pc" },
+              { name: "Egg", qty: "1 pc" },
               { name: "Green Gram", qty: "50g" },
               { name: "Oats", qty: "50g" },
               { name: "Kidney Beans", qty: "50g" },
@@ -261,8 +265,8 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
           Breakfast: {
             dish: "Bread, Eggs & Green Gram",
             items: [
-              { name: "Bread Slice", qty: "3 pcs" },
-              { name: "Whole Egg", qty: "2 pcs" },
+              { name: "Bread", qty: "3 pcs" },
+              { name: "Egg", qty: "2 pcs" },
               { name: "Dates", qty: "3 pcs" },
               { name: "Green Gram", qty: "50g" },
               { name: "Fruits", qty: "100g" },
@@ -274,14 +278,14 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
               { name: "Brown Rice", qty: "300g" },
               { name: "Soya", qty: "50g" },
               { name: "Veggies", qty: "200g" },
-              { name: "Whole Egg", qty: "2 pcs" },
+              { name: "Egg", qty: "2 pcs" },
               { name: "Fruits", qty: "100g" },
             ],
           },
           Dinner: {
             dish: "Oats, Banana & White Chana",
             items: [
-              { name: "Whole Egg", qty: "1 pc" },
+              { name: "Egg", qty: "1 pc" },
               { name: "Oats", qty: "100g" },
               { name: "Banana", qty: "1 pc" },
               { name: "White Chana", qty: "50g" },
@@ -324,7 +328,7 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
           Lunch: {
             dish: "Chapati & Paneer",
             items: [
-              { name: "Whole Egg", qty: "2 pcs" },
+              { name: "Egg", qty: "2 pcs" },
               { name: "Chapati", qty: "3 pcs" },
               { name: "Paneer", qty: "195g" },
               { name: "Veggies", qty: "200g" },
@@ -334,7 +338,7 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
           Dinner: {
             dish: "Green Gram, Oats & Kidney Beans",
             items: [
-              { name: "Whole Egg", qty: "1 pc" },
+              { name: "Egg", qty: "1 pc" },
               { name: "Green Gram", qty: "50g" },
               { name: "Oats", qty: "50g" },
               { name: "Kidney Beans", qty: "50g" },
@@ -350,14 +354,14 @@ export const PRESET_CUSTOM_CLIENT_MENUS: CustomClientPreset[] = [
               { name: "Brown Rice", qty: "300g" },
               { name: "Soya", qty: "50g" },
               { name: "Veggies", qty: "200g" },
-              { name: "Whole Egg", qty: "2 pcs" },
+              { name: "Egg", qty: "2 pcs" },
               { name: "Fruits", qty: "100g" },
             ],
           },
           Dinner: {
             dish: "Oats, Banana & White Chana",
             items: [
-              { name: "Whole Egg", qty: "1 pc" },
+              { name: "Egg", qty: "1 pc" },
               { name: "Oats", qty: "100g" },
               { name: "Banana", qty: "1 pc" },
               { name: "White Chana", qty: "50g" },
@@ -416,7 +420,7 @@ export async function applyPresetCustomClientMenus(
   return { updatedNames };
 }
 
-const PRESET_SYNC_STORAGE_KEY = "tfbc_preset_5_custom_menus_v1";
+const PRESET_SYNC_STORAGE_KEY = "tfbc_preset_5_custom_menus_v2";
 
 function readAppliedIds(mode: "db" | "fb"): Set<string> {
   if (typeof window === "undefined") return new Set();

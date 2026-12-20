@@ -16,6 +16,12 @@ import {
   PRESET_CUSTOM_CLIENT_MENUS,
 } from "@/lib/custom-client-menu-presets";
 import {
+  applyIngredientSelectionToMeal,
+  expandMenuItems,
+  mergeDuplicateMenuItems,
+  normalizeIngredientName,
+} from "@/lib/ingredients";
+import {
   normalizeDietType,
   sortClientsActiveFirst,
   type AllData,
@@ -444,7 +450,7 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(resolveMealForDate(harishRec, "2026-12-24", "Breakfast")?.entry.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
       "Black Chana 50g",
       "Oats 50g",
-      "Whole Egg 2 pcs",
+      "Egg 2 pcs",
       "Fruits 100g",
     ]);
     expect(resolveMealForDate(harishRec, "2026-12-26", "Lunch")?.entry.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
@@ -454,16 +460,17 @@ describe("Finance Splits & Kitchen Active Clients", () => {
       "Watermelon 100g",
     ]);
     expect(resolveMealForDate(harishRec, "2026-12-25", "Dinner")?.entry.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
-      "Green Gram Dosa Green Gram 50g, Eggs 2 pcs, Oats 50g",
+      "Green Gram 50g",
+      "Egg 3 pcs",
+      "Oats 50g",
       "Chicken 150g",
       "Kidney Beans 50g",
-      "Whole Egg 1 pc",
       "Fruits 100g",
     ]);
 
     const rujith = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "rujith")!;
     const rujithRec = { id: "m-r", client_id: "c-r", is_customized: true, menu_days: rujith.schedule, updated_at: today };
-    expect(resolveMealForDate(rujithRec, "2026-12-26", "Breakfast")?.entry.items[2]).toEqual({ name: "Dates", qty: "4 pcs" });
+    expect(resolveMealForDate(rujithRec, "2026-12-26", "Breakfast")?.entry.items[3]).toEqual({ name: "Dates", qty: "4 pcs" });
 
     const avinash = PRESET_CUSTOM_CLIENT_MENUS.find((p) => p.key === "avinash")!;
     const avinashRec = { id: "m-a", client_id: "c-a", is_customized: true, menu_days: avinash.schedule, updated_at: today };
@@ -488,5 +495,61 @@ describe("Finance Splits & Kitchen Active Clients", () => {
       expect(m?.[1]).toBeTruthy();
       expect(JSON.parse(m![1]!)).toEqual(PRESET_CUSTOM_CLIENT_MENUS[idx]!.schedule);
     });
+  });
+
+  it("globally parses bracketed sub-ingredients separately while leaving single-weight dishes untouched, and deduplicates aliases", () => {
+    // 1. Bracketed dish names split into individual items
+    expect(
+      mergeDuplicateMenuItems(
+        expandMenuItems([
+          { name: "Soya omelette (soya 50 g, eggs 2)", qty: "1" },
+          { name: "Chicken", qty: "150g" },
+          { name: "Green gram dosa (green gram 50 g, eggs 2, oats 50 g)", qty: "1" },
+          { name: "Whole egg", qty: "1" },
+        ])
+      )
+    ).toEqual([
+      { name: "Soya", qty: "50g" },
+      { name: "Egg", qty: "5 pcs" }, // 2 + 2 + 1 merged into single Egg row!
+      { name: "Chicken", qty: "150g" },
+      { name: "Green Gram", qty: "50g" },
+      { name: "Oats", qty: "50g" },
+    ]);
+
+    // 2. Comma-separated sub-ingredients inside qty (legacy Harish format) also split cleanly
+    expect(
+      expandMenuItems([
+        { name: "Bread Omelette", qty: "Eggs 2 pcs, Bread 2 pcs" },
+        { name: "Pancake", qty: "Oats 50g, Banana 1 pc, Eggs 2 pcs" },
+      ])
+    ).toEqual([
+      { name: "Egg", qty: "2 pcs" },
+      { name: "Bread", qty: "2 pcs" },
+      { name: "Oats", qty: "50g" },
+      { name: "Banana", qty: "1 pc" },
+      { name: "Egg", qty: "2 pcs" },
+    ]);
+
+    // 3. Single weighed Soya Omelette (Kevin / Ganesh Kumar) remains untouched!
+    expect(
+      expandMenuItems([{ name: "Soya omelette", qty: "230g" }])
+    ).toEqual([{ name: "Soya Omelette", qty: "230g" }]);
+
+    // 4. Canonical alias normalization & editor duplicate merging
+    expect(normalizeIngredientName("whole eggs")).toBe("Egg");
+    expect(normalizeIngredientName("black channa")).toBe("Black Chana");
+    expect(normalizeIngredientName("white channa")).toBe("White Chana");
+    expect(normalizeIngredientName("green grams")).toBe("Green Gram");
+
+    const merged = applyIngredientSelectionToMeal(
+      [
+        { name: "Chicken", qty: "100g" },
+        { name: "", qty: "50g" },
+      ],
+      1,
+      "Chicken"
+    );
+    expect(merged.merged).toBe(true);
+    expect(merged.items).toEqual([{ name: "Chicken", qty: "150g" }]);
   });
 });

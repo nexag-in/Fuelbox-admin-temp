@@ -7,6 +7,13 @@ import { ClientMenuDialog } from "@/components/ClientMenuDialog";
 import { FoodDailyCheckBanner } from "@/components/finance/FoodDailyCheckBanner";
 import { MenuSetupNotice } from "@/components/Step5MenuEditor";
 import {
+  expandMenuItems,
+  formatTotalQty,
+  mergeDuplicateMenuItems,
+  normalizeIngredientName,
+  parseQtyUnit,
+} from "@/lib/ingredients";
+import {
   allDataQuery,
   clientStatus,
   normalizeDietType,
@@ -58,25 +65,6 @@ const fmtDay = (d: string) =>
     month: "short",
     timeZone: "UTC",
   });
-
-/** Parse quantity text like "150g", "2 pcs", "1 pc" so identical ingredients sum cleanly in Cooking & Prep. */
-function parseQtyUnit(qtyText: string): { num: number; unit: string } | null {
-  const m = qtyText.trim().match(/^(\d+(?:\.\d+)?)\s*(.*)$/);
-  if (!m) return null;
-  const num = Number(m[1]);
-  if (!Number.isFinite(num)) return null;
-  const rawUnit = (m[2] ?? "").trim().toLowerCase();
-  const unit = rawUnit === "pc" ? "pcs" : rawUnit;
-  return { num, unit };
-}
-
-function formatTotalQty(num: number, unit: string): string {
-  const rounded = Math.round(num * 100) / 100;
-  if (!unit) return String(rounded);
-  if (unit === "g") return `${rounded}g`;
-  if (unit === "pcs") return rounded === 1 ? "1 pc" : `${rounded} pcs`;
-  return `${rounded} ${unit}`;
-}
 
 function KitchenDashboard() {
   const { data, isLoading, error } = useQuery(allDataQuery);
@@ -130,7 +118,9 @@ function KitchenDashboard() {
           if (!meals.includes(m.meal)) continue;
           const skipped = m.status === "skipped" || m.status === "rejected";
           const resolved = resolveMealForDate(clientMenu, date, m.meal, liveFixed);
-          const dishes = resolved?.entry.items ?? [];
+          const dishes = mergeDuplicateMenuItems(
+            expandMenuItems(resolved?.entry.items ?? [])
+          );
 
           out.push({
             client,
@@ -177,9 +167,9 @@ function KitchenDashboard() {
     >();
     for (const e of active) {
       for (const d of e.dishes) {
-        const name = d.name.trim();
+        const name = normalizeIngredientName(d.name);
         if (!name) continue;
-        const parsed = parseQtyUnit(d.qty);
+        const parsed = parseQtyUnit(d.qty, name);
         const key = parsed
           ? `${name.toLowerCase()}|${parsed.unit}`
           : `${name.toLowerCase()}|raw`;

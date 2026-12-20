@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { AllData } from "./data";
+import { expandMenuItems, mergeDuplicateMenuItems } from "./ingredients";
 import type { MealName } from "./schedule";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -312,12 +313,13 @@ export function normalizeMenuSchedule(
     for (const meal of allowedMeals) {
       const slot = rawDay[meal];
       if (!slot) continue;
-      const items = (slot.items ?? [])
+      const rawItems = (slot.items ?? [])
         .map((it) => ({
           name: (it.name ?? "").trim(),
           qty: (it.qty ?? "").trim(),
         }))
         .filter((it) => it.name || it.qty);
+      const items = mergeDuplicateMenuItems(expandMenuItems(rawItems));
       const dish = (slot.dish ?? "").trim();
       const notes = (slot.notes ?? "").trim();
       map[meal] = {
@@ -420,12 +422,17 @@ function coerceFixedMenu(raw: unknown): Fixed3DayMenu {
     for (const m of ["Breakfast", "Lunch", "Dinner"] as MealName[]) {
       const slot = obj[d]?.[m];
       if (slot && Array.isArray(slot.items)) {
+        const cleanItems = mergeDuplicateMenuItems(
+          expandMenuItems(
+            slot.items.map((it) => ({
+              name: String(it.name ?? ""),
+              qty: String(it.qty ?? "0"),
+            }))
+          )
+        );
         base[d][m] = {
           dish: slot.dish ?? base[d][m].dish,
-          items: slot.items.map((it) => ({
-            name: String(it.name ?? ""),
-            qty: String(it.qty ?? "0"),
-          })),
+          items: cleanItems,
           ...(slot.notes ? { notes: slot.notes } : {}),
         };
       }

@@ -1,6 +1,6 @@
 -- Non-destructive seed for 5 Customized Client Menus (is_customized = true)
 -- Clients: Harish, Rujith, Avinash, Kevin, Ganesh Kumar
--- Ensures fb_fixed_menu and fb_client_menus.is_customized exist before upserting.
+-- Uses standardized ingredient names and split sub-ingredients.
 
 CREATE TABLE IF NOT EXISTS public.fb_fixed_menu (
   id INT PRIMARY KEY DEFAULT 1,
@@ -41,34 +41,34 @@ SELECT id, $harish_json${
   "is_customized": true,
   "days": {
     "Monday": {
-      "Breakfast": { "dish": "Black Chana & Oats Breakfast", "items": [{ "name": "Black Chana", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Breakfast": { "dish": "Black Chana & Oats Breakfast", "items": [{ "name": "Black Chana", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
       "Lunch": { "dish": "Rice & Chicken", "items": [{ "name": "Rice", "qty": "150g" }, { "name": "Chicken", "qty": "100g" }, { "name": "Carrot", "qty": "100g" }, { "name": "Watermelon", "qty": "100g" }] },
-      "Dinner": { "dish": "Soya Omelette & Chicken", "items": [{ "name": "Soya Omelette", "qty": "Soya 50g, Eggs 2 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
+      "Dinner": { "dish": "Soya Omelette & Chicken", "items": [{ "name": "Soya", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Tuesday": {
-      "Breakfast": { "dish": "White Chana & Aval Breakfast", "items": [{ "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Breakfast": { "dish": "White Chana & Aval Breakfast", "items": [{ "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
       "Lunch": { "dish": "Rice & Chicken", "items": [{ "name": "Rice", "qty": "150g" }, { "name": "Chicken", "qty": "100g" }, { "name": "Carrot", "qty": "100g" }, { "name": "Watermelon", "qty": "100g" }] },
-      "Dinner": { "dish": "Green Gram Dosa & Chicken", "items": [{ "name": "Green Gram Dosa", "qty": "Green Gram 50g, Eggs 2 pcs, Oats 50g" }, { "name": "Chicken", "qty": "150g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Whole Egg", "qty": "1 pc" }, { "name": "Fruits", "qty": "100g" }] }
+      "Dinner": { "dish": "Green Gram Dosa & Chicken", "items": [{ "name": "Green Gram", "qty": "50g" }, { "name": "Egg", "qty": "3 pcs" }, { "name": "Oats", "qty": "50g" }, { "name": "Chicken", "qty": "150g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Wednesday": {
-      "Breakfast": { "dish": "Bread Omelette & Green Gram", "items": [{ "name": "Bread Omelette", "qty": "Eggs 2 pcs, Bread 2 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Dates", "qty": "4 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Breakfast": { "dish": "Bread Omelette & Green Gram", "items": [{ "name": "Bread", "qty": "2 pcs" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Dates", "qty": "4 pcs" }, { "name": "Fruits", "qty": "100g" }] },
       "Lunch": { "dish": "Rice & Chicken", "items": [{ "name": "Rice", "qty": "150g" }, { "name": "Chicken", "qty": "100g" }, { "name": "Carrot", "qty": "100g" }, { "name": "Watermelon", "qty": "100g" }] },
-      "Dinner": { "dish": "Pancake & Chicken", "items": [{ "name": "Pancake", "qty": "Oats 50g, Banana 1 pc, Eggs 2 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "White Chana", "qty": "50g" }, { "name": "Whole Egg", "qty": "1 pc" }, { "name": "Fruits", "qty": "100g" }] }
+      "Dinner": { "dish": "Pancake & Chicken", "items": [{ "name": "Oats", "qty": "50g" }, { "name": "Banana", "qty": "1 pc" }, { "name": "Egg", "qty": "3 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "White Chana", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Thursday": {
-      "Breakfast": { "dish": "Black Chana & Oats Breakfast", "items": [{ "name": "Black Chana", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Breakfast": { "dish": "Black Chana & Oats Breakfast", "items": [{ "name": "Black Chana", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
       "Lunch": { "dish": "Rice & Chicken", "items": [{ "name": "Rice", "qty": "150g" }, { "name": "Chicken", "qty": "100g" }, { "name": "Carrot", "qty": "100g" }, { "name": "Watermelon", "qty": "100g" }] },
-      "Dinner": { "dish": "Soya Omelette & Chicken", "items": [{ "name": "Soya Omelette", "qty": "Soya 50g, Eggs 2 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
+      "Dinner": { "dish": "Soya Omelette & Chicken", "items": [{ "name": "Soya", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Friday": {
-      "Breakfast": { "dish": "White Chana & Aval Breakfast", "items": [{ "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Breakfast": { "dish": "White Chana & Aval Breakfast", "items": [{ "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
       "Lunch": { "dish": "Rice & Chicken", "items": [{ "name": "Rice", "qty": "150g" }, { "name": "Chicken", "qty": "100g" }, { "name": "Carrot", "qty": "100g" }, { "name": "Watermelon", "qty": "100g" }] },
-      "Dinner": { "dish": "Green Gram Dosa & Chicken", "items": [{ "name": "Green Gram Dosa", "qty": "Green Gram 50g, Eggs 2 pcs, Oats 50g" }, { "name": "Chicken", "qty": "150g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Whole Egg", "qty": "1 pc" }, { "name": "Fruits", "qty": "100g" }] }
+      "Dinner": { "dish": "Green Gram Dosa & Chicken", "items": [{ "name": "Green Gram", "qty": "50g" }, { "name": "Egg", "qty": "3 pcs" }, { "name": "Oats", "qty": "50g" }, { "name": "Chicken", "qty": "150g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Saturday": {
-      "Breakfast": { "dish": "Bread Omelette & Green Gram", "items": [{ "name": "Bread Omelette", "qty": "Eggs 2 pcs, Bread 2 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Dates", "qty": "4 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Breakfast": { "dish": "Bread Omelette & Green Gram", "items": [{ "name": "Bread", "qty": "2 pcs" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Dates", "qty": "4 pcs" }, { "name": "Fruits", "qty": "100g" }] },
       "Lunch": { "dish": "Rice & Chicken", "items": [{ "name": "Rice", "qty": "150g" }, { "name": "Chicken", "qty": "100g" }, { "name": "Carrot", "qty": "100g" }, { "name": "Watermelon", "qty": "100g" }] },
-      "Dinner": { "dish": "Pancake & Chicken", "items": [{ "name": "Pancake", "qty": "Oats 50g, Banana 1 pc, Eggs 2 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "White Chana", "qty": "50g" }, { "name": "Whole Egg", "qty": "1 pc" }, { "name": "Fruits", "qty": "100g" }] }
+      "Dinner": { "dish": "Pancake & Chicken", "items": [{ "name": "Oats", "qty": "50g" }, { "name": "Banana", "qty": "1 pc" }, { "name": "Egg", "qty": "3 pcs" }, { "name": "Chicken", "qty": "150g" }, { "name": "White Chana", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] }
     }
   }
 }$harish_json$::jsonb, true, now()
@@ -82,13 +82,13 @@ SELECT id, $rujith_json${
   "is_customized": true,
   "days": {
     "Monday": {
-      "Breakfast": { "dish": "Black Chana & Oats Breakfast", "items": [{ "name": "Black Chana", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] }
+      "Breakfast": { "dish": "Black Chana & Oats Breakfast", "items": [{ "name": "Black Chana", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Tuesday": {
-      "Breakfast": { "dish": "White Chana & Aval Breakfast", "items": [{ "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] }
+      "Breakfast": { "dish": "White Chana & Aval Breakfast", "items": [{ "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Wednesday": {
-      "Breakfast": { "dish": "Bread Omelette & Green Gram", "items": [{ "name": "Bread Omelette", "qty": "Eggs 2 pcs, Bread 2 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Dates", "qty": "4 pcs" }, { "name": "Fruits", "qty": "100g" }] }
+      "Breakfast": { "dish": "Bread Omelette & Green Gram", "items": [{ "name": "Bread", "qty": "2 pcs" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Dates", "qty": "4 pcs" }, { "name": "Fruits", "qty": "100g" }] }
     }
   }
 }$rujith_json$::jsonb, true, now()
@@ -124,14 +124,14 @@ SELECT id, $kevin_json${
       "Dinner": { "dish": "Soya Omelette & Sweet Potato", "items": [{ "name": "Soya Omelette", "qty": "230g" }, { "name": "Sweet Potato", "qty": "100g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Tuesday": {
-      "Breakfast": { "dish": "White Chana, Aval & Milk", "items": [{ "name": "Whole Egg", "qty": "1 pc" }, { "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "125g" }] },
-      "Lunch": { "dish": "Chapati & Paneer", "items": [{ "name": "Whole Egg", "qty": "1 pc" }, { "name": "Chapati", "qty": "3 pcs" }, { "name": "Paneer", "qty": "155g" }, { "name": "Veggies", "qty": "100g" }, { "name": "Fruits", "qty": "100g" }] },
-      "Dinner": { "dish": "Green Gram, Oats & Kidney Beans", "items": [{ "name": "Whole Egg", "qty": "1 pc" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "95g" }] }
+      "Breakfast": { "dish": "White Chana, Aval & Milk", "items": [{ "name": "Egg", "qty": "1 pc" }, { "name": "White Chana", "qty": "50g" }, { "name": "Aval", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "125g" }] },
+      "Lunch": { "dish": "Chapati & Paneer", "items": [{ "name": "Egg", "qty": "1 pc" }, { "name": "Chapati", "qty": "3 pcs" }, { "name": "Paneer", "qty": "155g" }, { "name": "Veggies", "qty": "100g" }, { "name": "Fruits", "qty": "100g" }] },
+      "Dinner": { "dish": "Green Gram, Oats & Kidney Beans", "items": [{ "name": "Egg", "qty": "1 pc" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "95g" }] }
     },
     "Wednesday": {
-      "Breakfast": { "dish": "Bread, Eggs & Green Gram", "items": [{ "name": "Bread Slice", "qty": "3 pcs" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Dates", "qty": "3 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] },
-      "Lunch": { "dish": "Brown Rice & Soya", "items": [{ "name": "Brown Rice", "qty": "300g" }, { "name": "Soya", "qty": "50g" }, { "name": "Veggies", "qty": "200g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
-      "Dinner": { "dish": "Oats, Banana & White Chana", "items": [{ "name": "Whole Egg", "qty": "1 pc" }, { "name": "Oats", "qty": "100g" }, { "name": "Banana", "qty": "1 pc" }, { "name": "White Chana", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "110g" }] }
+      "Breakfast": { "dish": "Bread, Eggs & Green Gram", "items": [{ "name": "Bread", "qty": "3 pcs" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Dates", "qty": "3 pcs" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }] },
+      "Lunch": { "dish": "Brown Rice & Soya", "items": [{ "name": "Brown Rice", "qty": "300g" }, { "name": "Soya", "qty": "50g" }, { "name": "Veggies", "qty": "200g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Dinner": { "dish": "Oats, Banana & White Chana", "items": [{ "name": "Egg", "qty": "1 pc" }, { "name": "Oats", "qty": "100g" }, { "name": "Banana", "qty": "1 pc" }, { "name": "White Chana", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "110g" }] }
     }
   }
 }$kevin_json$::jsonb, true, now()
@@ -149,12 +149,12 @@ SELECT id, $ganesh_json${
       "Dinner": { "dish": "Soya Omelette & Sweet Potato", "items": [{ "name": "Soya Omelette", "qty": "230g" }, { "name": "Sweet Potato", "qty": "100g" }, { "name": "Fruits", "qty": "100g" }] }
     },
     "Tuesday": {
-      "Lunch": { "dish": "Chapati & Paneer", "items": [{ "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Chapati", "qty": "3 pcs" }, { "name": "Paneer", "qty": "195g" }, { "name": "Veggies", "qty": "200g" }, { "name": "Fruits", "qty": "100g" }] },
-      "Dinner": { "dish": "Green Gram, Oats & Kidney Beans", "items": [{ "name": "Whole Egg", "qty": "1 pc" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "100g" }] }
+      "Lunch": { "dish": "Chapati & Paneer", "items": [{ "name": "Egg", "qty": "2 pcs" }, { "name": "Chapati", "qty": "3 pcs" }, { "name": "Paneer", "qty": "195g" }, { "name": "Veggies", "qty": "200g" }, { "name": "Fruits", "qty": "100g" }] },
+      "Dinner": { "dish": "Green Gram, Oats & Kidney Beans", "items": [{ "name": "Egg", "qty": "1 pc" }, { "name": "Green Gram", "qty": "50g" }, { "name": "Oats", "qty": "50g" }, { "name": "Kidney Beans", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "100g" }] }
     },
     "Wednesday": {
-      "Lunch": { "dish": "Brown Rice & Soya", "items": [{ "name": "Brown Rice", "qty": "300g" }, { "name": "Soya", "qty": "50g" }, { "name": "Veggies", "qty": "200g" }, { "name": "Whole Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
-      "Dinner": { "dish": "Oats, Banana & White Chana", "items": [{ "name": "Whole Egg", "qty": "1 pc" }, { "name": "Oats", "qty": "100g" }, { "name": "Banana", "qty": "1 pc" }, { "name": "White Chana", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "250g" }] }
+      "Lunch": { "dish": "Brown Rice & Soya", "items": [{ "name": "Brown Rice", "qty": "300g" }, { "name": "Soya", "qty": "50g" }, { "name": "Veggies", "qty": "200g" }, { "name": "Egg", "qty": "2 pcs" }, { "name": "Fruits", "qty": "100g" }] },
+      "Dinner": { "dish": "Oats, Banana & White Chana", "items": [{ "name": "Egg", "qty": "1 pc" }, { "name": "Oats", "qty": "100g" }, { "name": "Banana", "qty": "1 pc" }, { "name": "White Chana", "qty": "50g" }, { "name": "Fruits", "qty": "100g" }, { "name": "Milk", "qty": "250g" }] }
     }
   }
 }$ganesh_json$::jsonb, true, now()

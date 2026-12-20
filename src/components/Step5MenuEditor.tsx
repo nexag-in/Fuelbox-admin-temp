@@ -10,9 +10,11 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Section } from "@/components/AppShell";
+import { IngredientCombobox } from "@/components/IngredientCombobox";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { applyIngredientSelectionToMeal } from "@/lib/ingredients";
 import {
   buildDefault3DayMenu,
   CLIENT_MENU_SETUP_SQL,
@@ -290,18 +292,25 @@ export function Step5MenuEditor({
                             key={itemIdx}
                             className="grid grid-cols-[minmax(0,1fr)_88px_auto] items-center gap-1.5"
                           >
-                            <Input
-                              placeholder="Item (e.g. Oats)"
+                            <IngredientCombobox
                               value={item.name}
-                              onChange={(e) =>
-                                updateSlot(day, meal, (prev) => ({
-                                  ...prev,
-                                  items: prev.items.map((it, j) =>
-                                    j === itemIdx
-                                      ? { ...it, name: e.target.value }
-                                      : it
-                                  ),
-                                }))
+                              otherNamesInMeal={slot.items
+                                .filter((_, j) => j !== itemIdx)
+                                .map((it) => it.name)}
+                              onSelect={(chosen) =>
+                                updateSlot(day, meal, (prev) => {
+                                  const res = applyIngredientSelectionToMeal(
+                                    prev.items,
+                                    itemIdx,
+                                    chosen
+                                  );
+                                  if (res.merged) {
+                                    toast.info(
+                                      `Merged into existing ${res.finalName} row in ${meal}`
+                                    );
+                                  }
+                                  return { ...prev, items: res.items };
+                                })
                               }
                             />
                             <Input
