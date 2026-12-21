@@ -101,7 +101,7 @@ function FixedMenuPage() {
   function handleResetZeros() {
     setDirty(true);
     setDraft(cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU));
-    toast.info("Reset draft quantities to 0 (click Save to apply)");
+    toast.info("Cleared draft Fixed Menu (click Save to apply)");
   }
 
   async function handleSave() {
@@ -150,7 +150,7 @@ function FixedMenuPage() {
             disabled={busy}
             onClick={handleResetZeros}
           >
-            <RotateCcw className="size-4" /> Reset to 0 Qty
+            <RotateCcw className="size-4" /> Clear Menu
           </Button>
           <Button
             type="button"
@@ -251,6 +251,11 @@ function FixedMenuPage() {
                       </div>
 
                       <div className="space-y-2.5">
+                        {slot.items.length === 0 && (
+                          <p className="rounded-xl border border-dashed bg-card/70 px-3 py-4 text-center text-xs text-muted-foreground">
+                            No items — click &ldquo;+ Item&rdquo; to add.
+                          </p>
+                        )}
                         {slot.items.map((item, idx) => (
                           <div
                             key={idx}

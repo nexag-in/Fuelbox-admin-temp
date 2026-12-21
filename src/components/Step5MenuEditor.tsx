@@ -287,6 +287,11 @@ export function Step5MenuEditor({
                       </div>
 
                       <div className="space-y-1.5">
+                        {slot.items.length === 0 && (
+                          <p className="rounded-lg border border-dashed px-2.5 py-3 text-center text-xs text-muted-foreground">
+                            No items — click &ldquo;+ Item&rdquo; to add.
+                          </p>
+                        )}
                         {slot.items.map((item, itemIdx) => (
                           <div
                             key={itemIdx}

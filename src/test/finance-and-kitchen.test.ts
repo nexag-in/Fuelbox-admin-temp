@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { computeDailyBoxes } from "@/lib/boxes";
 import {
   buildDefault3DayMenu,
   buildSyncedClientUpdates,
@@ -269,95 +270,47 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(food.foodReserveBalance).toBe(2064 - 500);
   });
 
-  it("defaults all 3-day Fixed Menu items to qty '0' and selectively auto-syncs only non-customized clients", () => {
-    // Verify exact 3-day menu items and that EVERY single quantity defaults strictly to "0"
+  it("starts Fixed 3-Day Menu completely empty and selectively auto-syncs newly entered items only to non-customized clients", () => {
+    // Verify Fixed Menu defaults strictly empty (fresh start: no default items or dishes)
     for (const day of WEEKDAYS_3) {
       for (const meal of ["Breakfast", "Lunch", "Dinner"] as const) {
-        for (const item of DEFAULT_FIXED_3DAY_MENU[day][meal].items) {
-          expect(item.qty).toBe("0");
-        }
+        expect(DEFAULT_FIXED_3DAY_MENU[day][meal].dish).toBe("");
+        expect(DEFAULT_FIXED_3DAY_MENU[day][meal].items).toEqual([]);
       }
     }
-    expect(DEFAULT_FIXED_3DAY_MENU.Monday.Breakfast.items.map((i) => i.name)).toEqual([
-      "Black Chana",
-      "Oats",
-      "Banana",
-      "Pomegranate",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Monday.Lunch.items.map((i) => i.name)).toEqual([
-      "Rice",
-      "Chicken",
-      "Carrot & Beans",
-      "Watermelon",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Monday.Dinner.items.map((i) => i.name)).toEqual([
-      "Soya Omelette",
-      "Sweet Potato",
-      "Green Gram",
-      "Guava",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Tuesday.Breakfast.items.map((i) => i.name)).toEqual([
-      "White Chana",
-      "Aval",
-      "Egg",
-      "Watermelon",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Tuesday.Lunch.items.map((i) => i.name)).toEqual([
-      "Chapati",
-      "Paneer",
-      "Keerai",
-      "Guava",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Tuesday.Dinner.items.map((i) => i.name)).toEqual([
-      "Green Gram Dosa",
-      "Kidney Beans",
-      "Egg",
-      "Pomegranate",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Wednesday.Breakfast.items.map((i) => i.name)).toEqual([
-      "Bread Omelette",
-      "Green Gram",
-      "Dates",
-      "Guava",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Wednesday.Lunch.items.map((i) => i.name)).toEqual([
-      "Rice",
-      "Soya",
-      "Carrot & Beans",
-      "Pomegranate",
-    ]);
-    expect(DEFAULT_FIXED_3DAY_MENU.Wednesday.Dinner.items.map((i) => i.name)).toEqual([
-      "Pancake",
-      "White Chana",
-      "Egg",
-      "Watermelon",
-    ]);
 
-    // Build default 3-day menu for a Lunch + Dinner client -> Breakfast excluded cleanly
+    // Build default 3-day menu for a Lunch + Dinner client -> starts empty and excludes Breakfast cleanly
     const threeDay = buildDefault3DayMenu(["Lunch", "Dinner"]);
     expect(threeDay.mode).toBe("3day");
     expect(threeDay.is_customized).toBe(false);
     expect(Object.keys(threeDay.days)).toEqual(["Monday", "Tuesday", "Wednesday"]);
     expect(threeDay.days.Monday?.Breakfast).toBeUndefined();
-    expect(threeDay.days.Monday?.Lunch?.items.map((i) => `${i.name} ${i.qty}`)).toEqual([
-      "Rice 0",
-      "Chicken 0",
-      "Carrot & Beans 0",
-      "Watermelon 0",
-    ]);
+    expect(threeDay.days.Monday?.Lunch?.items).toEqual([]);
 
-    // Update master Fixed Menu quantities and test selective sync
+    // Admin enters fresh items in Fixed Menu and tests selective sync
     const editedFixed = cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU);
-    editedFixed.Monday.Lunch.items[0]!.qty = "150g";
-    editedFixed.Monday.Lunch.items[1]!.qty = "120g";
-    editedFixed.Tuesday.Lunch.items[0]!.qty = "3 pcs";
+    editedFixed.Monday.Breakfast = {
+      dish: "Fresh Oats",
+      items: [{ name: "Oats", qty: "50g" }],
+    };
+    editedFixed.Monday.Lunch = {
+      dish: "Rice & Chicken",
+      items: [
+        { name: "Rice", qty: "150g" },
+        { name: "Chicken", qty: "120g" },
+      ],
+    };
+    editedFixed.Tuesday.Lunch = {
+      dish: "Chapati & Paneer",
+      items: [{ name: "Chapati", qty: "3 pcs" }],
+    };
 
     const defaultClientMenu = {
       id: "m-default",
       client_id: "c-default",
       is_customized: false,
       menu_days: buildDefault3DayMenu(["Breakfast", "Lunch"]),
-      updated_at: "2026-12-19",
+      updated_at: "2026-12-21",
     };
 
     const customSchedule = expandScheduleTo6Days(threeDay, ["Lunch", "Dinner"]);
@@ -370,7 +323,7 @@ describe("Finance Splits & Kitchen Active Clients", () => {
       client_id: "c-custom",
       is_customized: true,
       menu_days: customSchedule,
-      updated_at: "2026-12-19",
+      updated_at: "2026-12-21",
     };
 
     const clientData: AllData = {
@@ -415,7 +368,43 @@ describe("Finance Splits & Kitchen Active Clients", () => {
 
     // Adding a meal slot later auto-hydrates it from Fixed Menu
     const upgraded = hydrateScheduleForMeals(threeDay, ["Breakfast", "Lunch", "Dinner"], editedFixed);
-    expect(upgraded.days.Monday?.Breakfast?.items[0]?.name).toBe("Black Chana");
+    expect(upgraded.days.Monday?.Breakfast?.items[0]?.name).toBe("Oats");
+  });
+
+  it("computes daily Boxes summary (All, Breakfast, Lunch, Dinner) with Veg / Non-Veg active client rows", () => {
+    const data: AllData = {
+      clients: [
+        { id: "c1", code: "TFBC001", name: "Veg Client", phone: "9000000001", address: "A1", status: "active", diet_type: "vegetarian", created_at: today },
+        { id: "c2", code: "TFBC002", name: "NonVeg Client", phone: "9000000002", address: "A2", status: "active", diet_type: "non_vegetarian", created_at: today },
+        { id: "c3", code: "TFBC003", name: "Skipped Client", phone: "9000000003", address: "A3", status: "active", diet_type: "vegetarian", created_at: today },
+        { id: "c4", code: "TFBC004", name: "Inactive Client", phone: "9000000004", address: "A4", status: "inactive", diet_type: "non_vegetarian", created_at: today },
+      ],
+      subs: [
+        { id: "s1", client_id: "c1", type: "package", goal: "Weight Loss", meals: [{ meal: "Breakfast", time: "7:30 AM" }, { meal: "Lunch", time: "12:30 PM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+        { id: "s2", client_id: "c2", type: "package", goal: "Muscle Gain", meals: [{ meal: "Lunch", time: "12:30 PM" }, { meal: "Dinner", time: "7:30 PM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+        { id: "s3", client_id: "c3", type: "package", goal: "Healthy Meal", meals: [{ meal: "Breakfast", time: "7:30 AM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+        { id: "s4", client_id: "c4", type: "package", goal: "Weight Loss", meals: [{ meal: "Dinner", time: "7:30 PM" }], schedule: "mon_to_sat", start_date: "2026-12-14", duration_days: 26, end_date: "2027-01-13", status: "active", created_at: today },
+      ],
+      skips: [{ id: "sk1", subscription_id: "s3", skip_date: today }],
+      payments: [],
+      entries: [],
+      audit: [],
+      logs: [],
+    };
+
+    const allRes = computeDailyBoxes(data, today, "all");
+    expect(allRes.all).toEqual({ total: 4, veg: 2, nonVeg: 2 });
+    expect(allRes.byMeal.Breakfast).toEqual({ total: 1, veg: 1, nonVeg: 0 });
+    expect(allRes.byMeal.Lunch).toEqual({ total: 2, veg: 1, nonVeg: 1 });
+    expect(allRes.byMeal.Dinner).toEqual({ total: 1, veg: 0, nonVeg: 1 });
+    expect(allRes.clientRows.map((r) => ({ name: r.client.name, meals: r.meals, diet: r.dietGroup }))).toEqual([
+      { name: "Veg Client", meals: ["Breakfast", "Lunch"], diet: "veg" },
+      { name: "NonVeg Client", meals: ["Lunch", "Dinner"], diet: "non_veg" },
+    ]);
+
+    const lunchRes = computeDailyBoxes(data, today, "Lunch");
+    expect(lunchRes.filteredCounts).toEqual({ total: 2, veg: 1, nonVeg: 1 });
+    expect(lunchRes.clientRows.map((r) => r.meals)).toEqual([["Lunch"], ["Lunch"]]);
   });
 
   it("collects ALL active meal slots across separate active subscriptions for Finance client labels (e.g. Lunch + Dinner)", () => {

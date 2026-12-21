@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { AllData } from "./data";
@@ -72,94 +72,22 @@ export type ClientMenuRecord = {
   updated_at: string;
 };
 
-/** New 3-day rotating master menu with all quantities strictly defaulted to "0". */
+/** Clean empty 3-day Fixed Master Menu (fresh start — zero default items or quantities). */
 export const DEFAULT_FIXED_3DAY_MENU: Fixed3DayMenu = {
   Monday: {
-    Breakfast: {
-      dish: "Day 1 Breakfast",
-      items: [
-        { name: "Black Chana", qty: "0" },
-        { name: "Oats", qty: "0" },
-        { name: "Banana", qty: "0" },
-        { name: "Pomegranate", qty: "0" },
-      ],
-    },
-    Lunch: {
-      dish: "Day 1 Lunch",
-      items: [
-        { name: "Rice", qty: "0" },
-        { name: "Chicken", qty: "0" },
-        { name: "Carrot & Beans", qty: "0" },
-        { name: "Watermelon", qty: "0" },
-      ],
-    },
-    Dinner: {
-      dish: "Day 1 Dinner",
-      items: [
-        { name: "Soya Omelette", qty: "0" },
-        { name: "Sweet Potato", qty: "0" },
-        { name: "Green Gram", qty: "0" },
-        { name: "Guava", qty: "0" },
-      ],
-    },
+    Breakfast: { dish: "", items: [] },
+    Lunch: { dish: "", items: [] },
+    Dinner: { dish: "", items: [] },
   },
   Tuesday: {
-    Breakfast: {
-      dish: "Day 2 Breakfast",
-      items: [
-        { name: "White Chana", qty: "0" },
-        { name: "Aval", qty: "0" },
-        { name: "Egg", qty: "0" },
-        { name: "Watermelon", qty: "0" },
-      ],
-    },
-    Lunch: {
-      dish: "Day 2 Lunch",
-      items: [
-        { name: "Chapati", qty: "0" },
-        { name: "Paneer", qty: "0" },
-        { name: "Keerai", qty: "0" },
-        { name: "Guava", qty: "0" },
-      ],
-    },
-    Dinner: {
-      dish: "Day 2 Dinner",
-      items: [
-        { name: "Green Gram Dosa", qty: "0" },
-        { name: "Kidney Beans", qty: "0" },
-        { name: "Egg", qty: "0" },
-        { name: "Pomegranate", qty: "0" },
-      ],
-    },
+    Breakfast: { dish: "", items: [] },
+    Lunch: { dish: "", items: [] },
+    Dinner: { dish: "", items: [] },
   },
   Wednesday: {
-    Breakfast: {
-      dish: "Day 3 Breakfast",
-      items: [
-        { name: "Bread Omelette", qty: "0" },
-        { name: "Green Gram", qty: "0" },
-        { name: "Dates", qty: "0" },
-        { name: "Guava", qty: "0" },
-      ],
-    },
-    Lunch: {
-      dish: "Day 3 Lunch",
-      items: [
-        { name: "Rice", qty: "0" },
-        { name: "Soya", qty: "0" },
-        { name: "Carrot & Beans", qty: "0" },
-        { name: "Pomegranate", qty: "0" },
-      ],
-    },
-    Dinner: {
-      dish: "Day 3 Dinner",
-      items: [
-        { name: "Pancake", qty: "0" },
-        { name: "White Chana", qty: "0" },
-        { name: "Egg", qty: "0" },
-        { name: "Watermelon", qty: "0" },
-      ],
-    },
+    Breakfast: { dish: "", items: [] },
+    Lunch: { dish: "", items: [] },
+    Dinner: { dish: "", items: [] },
   },
 };
 
@@ -774,4 +702,71 @@ export async function saveFixedMenuAndSync(
     syncedCount: updates.length,
     skippedCustomizedCount,
   };
+}
+
+const FRESH_MENU_CLEAR_KEY = "tfbc_fresh_menus_cleared_20261221_v1";
+
+/**
+ * Clears all existing client menus and resets Fixed Menu to empty strictly ONCE
+ * per browser + Supabase project so fresh menus can be entered from scratch
+ * (never touches clients, meal slots, Veg/Non-Veg diet types, Finance, or Delivery logs).
+ */
+export function useClearAllMenusFreshOnce() {
+  const qc = useQueryClient();
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || busyRef.current) return;
+    if (window.localStorage.getItem(FRESH_MENU_CLEAR_KEY) === "done") return;
+
+    busyRef.current = true;
+    (async () => {
+      try {
+        // 1. Wipe local fallback / legacy menu preset keys
+        for (const k of [
+          FIXED_FALLBACK_KEY,
+          MENUS_FALLBACK_KEY,
+          "tfbc_client_menus_fallback_v1",
+          "tfbc_preset_5_custom_menus_v1",
+          "tfbc_preset_5_custom_menus_v2",
+        ]) {
+          window.localStorage.removeItem(k);
+        }
+
+        // 2. Clear client menus in Supabase (ignore if table doesn't exist yet)
+        const delMenus = await db
+          .from("fb_client_menus")
+          .delete()
+          .not("id", "is", null);
+        if (delMenus.error && !isMissingTableError(delMenus.error)) {
+          throw delMenus.error;
+        }
+
+        // 3. Reset Fixed Menu in Supabase to empty clean state
+        const resetFixed = await db
+          .from("fb_fixed_menu")
+          .upsert(
+            {
+              id: 1,
+              menu_data: cloneFixed3DayMenu(DEFAULT_FIXED_3DAY_MENU),
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: "id" }
+          );
+        if (resetFixed.error && !isMissingTableError(resetFixed.error)) {
+          throw resetFixed.error;
+        }
+
+        window.localStorage.setItem(FRESH_MENU_CLEAR_KEY, "done");
+        await Promise.all([
+          qc.invalidateQueries({ queryKey: clientMenuKeys.all }),
+          qc.invalidateQueries({ queryKey: fixedMenuKeys.all }),
+        ]);
+      } catch {
+        // allow retry on next mount if transient network failure
+      } finally {
+        busyRef.current = false;
+      }
+    })();
+  }, [qc]);
 }

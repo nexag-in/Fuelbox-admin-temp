@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Banknote,
   BookOpen,
+  Box,
   CalendarCheck,
   ChefHat,
   ClipboardCheck,
@@ -23,12 +24,13 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useSyncPresetCustomMenusOnce } from "@/lib/custom-client-menu-presets";
+import { useClearAllMenusFreshOnce } from "@/lib/client-menus";
 import { useSeedProfit12kOnce } from "@/lib/finance-data";
 import { cn } from "@/lib/utils";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/boxes", label: "Boxes", icon: Box },
   { to: "/clients", label: "Clients", icon: Users },
   { to: "/clients/new", label: "New Client", icon: UserPlus },
   { to: "/tracking", label: "Tracking", icon: CalendarCheck },
@@ -54,7 +56,7 @@ const FINANCE_NAV = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  useSyncPresetCustomMenusOnce();
+  useClearAllMenusFreshOnce();
   useSeedProfit12kOnce();
   return (
     <div className="min-h-screen">
