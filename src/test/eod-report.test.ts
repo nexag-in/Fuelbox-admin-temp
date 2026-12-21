@@ -101,6 +101,7 @@ describe("Dedicated EOD Report & Strict Unlock Gate", () => {
     noExpense?: boolean;
     withFoodExpense?: boolean;
     withDeliveryExpense?: boolean;
+    withProfitExpense?: boolean;
   }): FinanceData => ({
     needsSchemaSetup: false,
     settings: {
@@ -193,6 +194,29 @@ describe("Dedicated EOD Report & Strict Unlock Gate", () => {
             },
           ]
         : []),
+      ...(opts.withProfitExpense
+        ? [
+            {
+              id: "ep1",
+              txn_id: "PRF-10",
+              account: "profit" as const,
+              uses_reserve: false,
+              category: "Salary",
+              party: "Staff",
+              item_name: "Helper",
+              description: "",
+              quantity: null,
+              unit: "",
+              amount: 2000,
+              expense_date: today,
+              notes: "",
+              bill_path: null,
+              status: "active" as const,
+              removed_reason: null,
+              created_at: today,
+            },
+          ]
+        : []),
     ],
     manualIncome: [],
     dailyFoodChecks: opts.noExpense
@@ -250,11 +274,15 @@ describe("Dedicated EOD Report & Strict Unlock Gate", () => {
     expect(unlockedNoExp.whatsappText).not.toContain("Packaging Expense Today");
   });
 
-  it("computes delivered boxes, expenses & balances, sales conversions, payment splits, and 5-stage profit milestones", () => {
+  it("computes delivered boxes, expenses & available balances, sales conversions, payment splits, and 5-stage profit milestones", () => {
     const todayFilter = createFinanceDateFilter("today", today);
     const rep = computeEodReport(
       makeClientData(true),
-      baseFin({ withFoodExpense: true, withDeliveryExpense: true }),
+      baseFin({
+        withFoodExpense: true,
+        withDeliveryExpense: true,
+        withProfitExpense: true,
+      }),
       todayFilter,
       today
     );
@@ -268,7 +296,7 @@ describe("Dedicated EOD Report & Strict Unlock Gate", () => {
     expect(rep.deliveredDinner).toBe(0);
     expect(rep.deliveredTotal).toBe(2);
 
-    // Expenses & Balances
+    // Expenses & Available Balances
     expect(rep.foodExpensePeriod).toBe(900);
     expect(rep.foodRemainingOpen).toBe(1000 + 1610 - 900);
     expect(rep.foodRemainingReserve).toBe(690);
@@ -292,8 +320,8 @@ describe("Dedicated EOD Report & Strict Unlock Gate", () => {
     expect(rep.paymentDeliveryBreakdown).toBe(200);
     expect(rep.paymentPackagingBreakdown).toBe(500);
 
-    // 5-stage Profit milestones at ₹30,000 cumulative profit
-    expect(rep.cumulativeProfit).toBe(30000);
+    // 5-stage Profit milestones use ONLY Available Balance (25000 + 5000 - 2000 = 28000)
+    expect(rep.availableProfit).toBe(28000);
     expect(rep.milestones.map((m) => m.status)).toEqual([
       "completed",
       "processing",
@@ -301,14 +329,16 @@ describe("Dedicated EOD Report & Strict Unlock Gate", () => {
       "upcoming",
       "upcoming",
     ]);
-    expect(rep.milestones[1]?.remaining).toBe(5000);
+    expect(rep.milestones[1]?.remaining).toBe(7000);
 
     expect(rep.whatsappText).toContain("*EOD - 19-12-2026*");
-    expect(rep.whatsappText).toContain("Delivery Expense Today: ₹150.00");
-    expect(rep.whatsappText).toContain("Packaging Remaining Balance: ₹1,000.00");
+    expect(rep.whatsappText).toContain("Delivery Expense Today: ₹150.00 | Available Balance: ₹350.00");
+    expect(rep.whatsappText).toContain("Packaging Available Balance: ₹1,000.00");
+    expect(rep.whatsappText).toContain("Available Profit Amount: ₹28,000.00");
+    expect(rep.whatsappText).not.toContain("Current Cumulative");
     expect(rep.whatsappText).toContain("Stage 1 (₹25,000.00): Completed ✓");
     expect(rep.whatsappText).toContain(
-      "Stage 2 (₹35,000.00 · +₹10k): Processing (₹5,000.00 remaining)"
+      "Stage 2 (₹35,000.00 · +₹10k): Processing (₹7,000.00 remaining)"
     );
   });
 });

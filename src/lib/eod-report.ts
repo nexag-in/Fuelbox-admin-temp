@@ -53,7 +53,7 @@ export type EodReportSummary = {
   paymentProfitBreakdown: number;
   paymentDeliveryBreakdown: number;
   paymentPackagingBreakdown: number;
-  cumulativeProfit: number;
+  availableProfit: number;
   milestones: ProfitMilestoneStage[];
   whatsappText: string;
 };
@@ -216,13 +216,13 @@ export function computeEodReport(
     allocsInPeriod.reduce((s, a) => s + Number(a.product_amount), 0)
   );
 
-  // 5. Cumulative Profit Milestones (all-time opening + allocated)
-  const profAll = computeAccountSummary(finData, "profit");
-  const cumulativeProfit = round2(profAll.opening + profAll.allocated);
+  // 5. Available Profit Balance (opening + allocated - expenses) & Milestones
+  const profSummary = computeAccountSummary(finData, "profit", filter);
+  const availableProfit = round2(profSummary.balance);
 
   let foundProcessing = false;
   const milestones: ProfitMilestoneStage[] = PROFIT_MILESTONES.map((st) => {
-    if (cumulativeProfit >= st.target) {
+    if (availableProfit >= st.target) {
       return {
         stage: st.stage,
         label: `Stage ${st.stage}`,
@@ -242,7 +242,7 @@ export function computeEodReport(
       target: st.target,
       incrementNote: st.incrementNote,
       status,
-      remaining: round2(st.target - cumulativeProfit),
+      remaining: round2(st.target - availableProfit),
     };
   });
 
@@ -256,13 +256,13 @@ export function computeEodReport(
 
   const deliveryLine =
     deliveryExpensePeriod > 0
-      ? `• Delivery Expense${expTag}: ${rupee(deliveryExpensePeriod)} | Remaining Balance: ${rupee(deliveryRemaining)}`
-      : `• Delivery Remaining Balance: ${rupee(deliveryRemaining)}`;
+      ? `• Delivery Expense${expTag}: ${rupee(deliveryExpensePeriod)} | Available Balance: ${rupee(deliveryRemaining)}`
+      : `• Delivery Available Balance: ${rupee(deliveryRemaining)}`;
 
   const packagingLine =
     packagingExpensePeriod > 0
-      ? `• Packaging Expense${expTag}: ${rupee(packagingExpensePeriod)} | Remaining Balance: ${rupee(packagingRemaining)}`
-      : `• Packaging Remaining Balance: ${rupee(packagingRemaining)}`;
+      ? `• Packaging Expense${expTag}: ${rupee(packagingExpensePeriod)} | Available Balance: ${rupee(packagingRemaining)}`
+      : `• Packaging Available Balance: ${rupee(packagingRemaining)}`;
 
   const milestoneLines = milestones.map((m) => {
     if (m.status === "completed") {
@@ -281,10 +281,11 @@ export function computeEodReport(
 • Lunch: ${deliveredLunch}
 • Dinner: ${deliveredDinner}
 
-*2. ${isSingleDay ? "Today's " : ""}Expenses & Balances*
-• Food Expense${expTag}: ${foodExpenseText} | Remaining Balance: ${rupee(foodRemainingOpen)} (Open) / ${rupee(foodRemainingReserve)} (Reserve)
+*2. ${isSingleDay ? "Today's " : ""}Expenses & Available Balances*
+• Food Expense${expTag}: ${foodExpenseText} | Available Balance: ${rupee(foodRemainingOpen)} (Open) / ${rupee(foodRemainingReserve)} (Reserve)
 ${deliveryLine}
 ${packagingLine}
+• Available Profit Amount: ${rupee(availableProfit)}
 
 *3. Sales & Conversions*
 • ${dateLabel}: ${newEnquiriesPeriod} New Enquiries/Clients | ${trialConversionsPeriod} Trials | ${packageConversionsPeriod} Packages
@@ -297,7 +298,7 @@ ${packagingLine}
   - Delivery: ${rupee(paymentDeliveryBreakdown)}
   - Packaging: ${rupee(paymentPackagingBreakdown)}
 
-*5. Profit Milestones (Current Cumulative: ${rupee(cumulativeProfit)})*
+*5. Profit Milestones (Available Profit Amount: ${rupee(availableProfit)})*
 ${milestoneLines.join("\n")}`;
 
   return {
@@ -333,7 +334,7 @@ ${milestoneLines.join("\n")}`;
     paymentProfitBreakdown,
     paymentDeliveryBreakdown,
     paymentPackagingBreakdown,
-    cumulativeProfit,
+    availableProfit,
     milestones,
     whatsappText,
   };

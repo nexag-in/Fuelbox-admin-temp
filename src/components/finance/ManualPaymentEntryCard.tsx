@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Loader2, Plus, Users } from "lucide-react";
 import { toast } from "sonner";
 import { Section } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -50,6 +50,8 @@ export function ManualPaymentEntryCard({
   );
 
   const [clientId, setClientId] = useState<string>(preselectedClientId ?? "");
+  const [customClientMode, setCustomClientMode] = useState(false);
+  const [customClientName, setCustomClientName] = useState("");
   const [kind, setKind] = useState<"trial" | "package" | "balance">(
     fixedKind ?? "package"
   );
@@ -78,8 +80,14 @@ export function ManualPaymentEntryCard({
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
-    if (!selectedClient) {
-      toast.error("Select an active client");
+    const trimmedCustomName = customClientName.trim();
+    if (customClientMode) {
+      if (!trimmedCustomName) {
+        toast.error("Enter a custom client name");
+        return;
+      }
+    } else if (!selectedClient) {
+      toast.error("Select an active client or click + for custom client");
       return;
     }
     if (!(numPaid > 0)) {
@@ -98,13 +106,16 @@ export function ManualPaymentEntryCard({
     }
     if (busy) return;
     setBusy(true);
+    const targetName = customClientMode
+      ? trimmedCustomName
+      : selectedClient!.name;
     try {
       const saved = await saveManualAllocation(
         {
-          clientId: selectedClient.id,
-          clientName: selectedClient.name,
-          clientCode: selectedClient.code,
-          clientPhone: selectedClient.phone,
+          clientId: customClientMode ? "" : selectedClient!.id,
+          clientName: targetName,
+          clientCode: customClientMode ? "" : selectedClient!.code,
+          clientPhone: customClientMode ? "" : selectedClient!.phone,
           subscriptionId: null,
           paymentId: null,
           kind,
@@ -123,9 +134,12 @@ export function ManualPaymentEntryCard({
       );
       invalidate();
       toast.success(
-        `Saved ${saved.txn_id} for ${selectedClient.name} (${rupee(numPaid)})`
+        `Saved ${saved.txn_id} for ${targetName} (${rupee(numPaid)})`
       );
-      if (!preselectedClientId) setClientId("");
+      if (!preselectedClientId) {
+        setClientId("");
+        setCustomClientName("");
+      }
       setPaidAmount("");
       setProductAmount("");
       setDeliveryAmount("");
@@ -155,34 +169,70 @@ export function ManualPaymentEntryCard({
       <form onSubmit={handleSave} className="space-y-5">
         <div className="grid gap-4 md:grid-cols-4">
           <div className="md:col-span-2">
-            <Field label="Active Client">
-              <Select
-                value={clientId}
-                onValueChange={setClientId}
-                disabled={Boolean(preselectedClientId)}
-              >
-                <SelectTrigger className="bg-card">
-                  <SelectValue placeholder="Choose active client…" />
-                </SelectTrigger>
-                <SelectContent>
-                  {activeClients.length === 0 ? (
-                    <SelectItem value="__none" disabled>
-                      No currently active clients
-                    </SelectItem>
-                  ) : (
-                    activeClients.map((c) => {
-                      const meals = activeClientMealNames(clientData, c.id, today);
-                      return (
-                        <SelectItem key={c.id} value={c.id}>
-                          {c.name} ({c.code}
-                          {meals.length ? ` · ${meals.join(" + ")}` : ""}
-                          )
+            <Field label={customClientMode ? "Custom Client Name" : "Active Client"}>
+              <div className="flex items-center gap-2">
+                {customClientMode ? (
+                  <Input
+                    placeholder="Type custom client name…"
+                    className="bg-card"
+                    value={customClientName}
+                    onChange={(e) => setCustomClientName(e.target.value)}
+                  />
+                ) : (
+                  <Select
+                    value={clientId}
+                    onValueChange={setClientId}
+                    disabled={Boolean(preselectedClientId)}
+                  >
+                    <SelectTrigger className="bg-card">
+                      <SelectValue placeholder="Choose active client…" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {activeClients.length === 0 ? (
+                        <SelectItem value="__none" disabled>
+                          No currently active clients
                         </SelectItem>
-                      );
-                    })
-                  )}
-                </SelectContent>
-              </Select>
+                      ) : (
+                        activeClients.map((c) => {
+                          const meals = activeClientMealNames(clientData, c.id, today);
+                          return (
+                            <SelectItem key={c.id} value={c.id}>
+                              {c.name} ({c.code}
+                              {meals.length ? ` · ${meals.join(" + ")}` : ""}
+                              )
+                            </SelectItem>
+                          );
+                        })
+                      )}
+                    </SelectContent>
+                  </Select>
+                )}
+                {!preselectedClientId && (
+                  <Button
+                    type="button"
+                    variant={customClientMode ? "secondary" : "outline"}
+                    size="icon"
+                    className="shrink-0 bg-card"
+                    title={
+                      customClientMode
+                        ? "Back to Active Clients list"
+                        : "Add custom client name"
+                    }
+                    aria-label={
+                      customClientMode
+                        ? "Switch to active clients dropdown"
+                        : "Add custom client"
+                    }
+                    onClick={() => setCustomClientMode((m) => !m)}
+                  >
+                    {customClientMode ? (
+                      <Users className="h-4 w-4" />
+                    ) : (
+                      <Plus className="h-4 w-4" />
+                    )}
+                  </Button>
+                )}
+              </div>
             </Field>
           </div>
 

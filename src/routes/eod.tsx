@@ -199,10 +199,10 @@ function EodReportPage() {
               hint={`New: ${summary.newEnquiriesPeriod} · Trials: ${summary.trialConversionsPeriod} · Pkg: ${summary.packageConversionsPeriod}`}
             />
             <StatCard
-              label="Cumulative Profit"
-              value={rupee(summary.cumulativeProfit)}
+              label="Available Profit Amount"
+              value={rupee(summary.availableProfit)}
               icon={TrendingUp}
-              hint={`Food Open Bal: ${rupee(summary.foodRemainingOpen)}`}
+              hint={`Food Available: ${rupee(summary.foodRemainingOpen)}`}
             />
           </div>
 
@@ -227,7 +227,7 @@ function EodReportPage() {
                     </div>
                     <div className="text-right text-xs tabular-nums">
                       <div>
-                        Open Bal:{" "}
+                        Available Bal:{" "}
                         <strong className="text-foreground">
                           {rupee(summary.foodRemainingOpen)}
                         </strong>
@@ -248,7 +248,7 @@ function EodReportPage() {
                       )}
                     </div>
                     <div className="text-right text-xs tabular-nums">
-                      Remaining Bal:{" "}
+                      Available Bal:{" "}
                       <strong className="text-foreground">
                         {rupee(summary.deliveryRemaining)}
                       </strong>
@@ -265,9 +265,19 @@ function EodReportPage() {
                       )}
                     </div>
                     <div className="text-right text-xs tabular-nums">
-                      Remaining Bal:{" "}
+                      Available Bal:{" "}
                       <strong className="text-foreground">
                         {rupee(summary.packagingRemaining)}
+                      </strong>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-xl border bg-muted/40 px-3.5 py-2.5">
+                    <div className="font-medium">Profit</div>
+                    <div className="text-right text-xs tabular-nums">
+                      Available Profit Amount:{" "}
+                      <strong className="text-foreground">
+                        {rupee(summary.availableProfit)}
                       </strong>
                     </div>
                   </div>
@@ -311,7 +321,7 @@ function EodReportPage() {
                       Profit Milestone Progress
                     </h2>
                   </div>
-                  <Badge>Total: {rupee(summary.cumulativeProfit)}</Badge>
+                  <Badge>Available: {rupee(summary.availableProfit)}</Badge>
                 </div>
                 <div className="space-y-2.5 text-xs">
                   {summary.milestones.map((m) => (
