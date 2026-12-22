@@ -1,13 +1,16 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import {
   Banknote,
   Box,
   Layers,
   Package,
+  Pencil,
   PiggyBank,
   Receipt,
   ShoppingBasket,
+  Trash2,
   Truck,
   Users,
   Wallet,
@@ -24,6 +27,7 @@ import {
   computeAccountSummary,
   useFinanceData,
   useRealtimeFinanceSync,
+  type FinanceAllocationRow,
 } from "@/lib/finance-data";
 import {
   Empty,
@@ -34,7 +38,12 @@ import {
   StatCard,
   useFinanceDateFilter,
 } from "@/components/finance/FinanceUi";
+import {
+  AllocationDeleteDialog,
+  AllocationEditDialog,
+} from "@/components/finance/AllocationDialogs";
 import { ManualPaymentEntryCard } from "@/components/finance/ManualPaymentEntryCard";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
   Table,
@@ -56,6 +65,8 @@ function FinanceOverviewPage() {
   const { data: clientData } = useQuery(allDataQuery);
   const { data: fin } = useFinanceData();
   const [filter, setFilter] = useFinanceDateFilter("all");
+  const [editing, setEditing] = useState<FinanceAllocationRow | null>(null);
+  const [deleting, setDeleting] = useState<FinanceAllocationRow | null>(null);
   useRealtimeFinanceSync(!fin?.needsSchemaSetup);
 
   const p = computeAccountSummary(fin, "product", filter);
@@ -171,6 +182,7 @@ function FinanceOverviewPage() {
                 <TableHead className="text-right">Food 70%</TableHead>
                 <TableHead className="text-right">Food 30%</TableHead>
                 <TableHead>Method</TableHead>
+                <TableHead className="text-right">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -206,6 +218,32 @@ function FinanceOverviewPage() {
                     {rupee(a.food_reserve_amount)}
                   </TableCell>
                   <TableCell>{a.method}</TableCell>
+                  <TableCell className="text-right">
+                    <div className="inline-flex items-center justify-end gap-1">
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8"
+                        title={`Edit ${a.txn_id}`}
+                        aria-label={`Edit ${a.txn_id}`}
+                        onClick={() => setEditing(a)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 text-destructive"
+                        title={`Delete ${a.txn_id}`}
+                        aria-label={`Delete ${a.txn_id}`}
+                        onClick={() => setDeleting(a)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -217,6 +255,17 @@ function FinanceOverviewPage() {
           </Empty>
         )}
       </Card>
+
+      <AllocationEditDialog
+        entry={editing}
+        onClose={() => setEditing(null)}
+        useFallback={Boolean(fin?.needsSchemaSetup)}
+      />
+      <AllocationDeleteDialog
+        entry={deleting}
+        onClose={() => setDeleting(null)}
+        useFallback={Boolean(fin?.needsSchemaSetup)}
+      />
     </div>
   );
 }

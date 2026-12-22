@@ -1,11 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
-import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -22,16 +20,12 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  AllocationDeleteDialog,
+  AllocationEditDialog,
+} from "@/components/finance/AllocationDialogs";
 import {
   DateFilter,
   Empty,
-  Field,
   PageHeader,
   SchemaSetupNotice,
   StatusBadge,
@@ -39,16 +33,12 @@ import {
 import {
   ddmmyyyy,
   inRange,
-  PAYMENT_METHODS,
   rangeDates,
   rupee,
   type RangeKey,
 } from "@/lib/finance-utils";
 import {
-  removeManualAllocation,
-  updateManualAllocation,
   useFinanceData,
-  useInvalidateFinance,
   type FinanceAllocationRow,
 } from "@/lib/finance-data";
 
@@ -59,7 +49,6 @@ export const Route = createFileRoute("/finance/history")({
 
 function HistoryPage() {
   const { data: fin } = useFinanceData();
-  const invalidate = useInvalidateFinance();
   const [range, setRange] = useState<RangeKey>("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -68,20 +57,7 @@ function HistoryPage() {
   const [showRemoved, setShowRemoved] = useState(false);
 
   const [editing, setEditing] = useState<FinanceAllocationRow | null>(null);
-  const [editForm, setEditForm] = useState({
-    paid_amount: "",
-    product_amount: "",
-    delivery_amount: "",
-    profit_amount: "",
-    food_open_amount: "",
-    food_reserve_amount: "",
-    payment_date: "",
-    method: "UPI",
-    notes: "",
-  });
   const [removing, setRemoving] = useState<FinanceAllocationRow | null>(null);
-  const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
 
   const r = rangeDates(range, from, to);
   const rows = (fin?.allocations ?? []).filter(
@@ -106,70 +82,6 @@ function HistoryPage() {
     { amt: 0, pr: 0, dlv: 0, pf: 0, fd: 0 }
   );
 
-  function openEdit(p: FinanceAllocationRow) {
-    setEditing(p);
-    setEditForm({
-      paid_amount: String(p.paid_amount),
-      product_amount: String(p.product_amount),
-      delivery_amount: String(p.delivery_amount ?? 0),
-      profit_amount: String(p.profit_amount),
-      food_open_amount: String(p.food_open_amount),
-      food_reserve_amount: String(p.food_reserve_amount),
-      payment_date: p.payment_date,
-      method: p.method || "UPI",
-      notes: p.notes ?? "",
-    });
-  }
-
-  async function saveEdit() {
-    if (!editing || busy) return;
-    setBusy(true);
-    try {
-      await updateManualAllocation(
-        editing.id,
-        {
-          paid_amount: Number(editForm.paid_amount) || 0,
-          product_amount: Number(editForm.product_amount) || 0,
-          delivery_amount: Number(editForm.delivery_amount) || 0,
-          profit_amount: Number(editForm.profit_amount) || 0,
-          food_open_amount: Number(editForm.food_open_amount) || 0,
-          food_reserve_amount: Number(editForm.food_reserve_amount) || 0,
-          payment_date: editForm.payment_date,
-          method: editForm.method,
-          notes: editForm.notes,
-        },
-        Boolean(fin?.needsSchemaSetup)
-      );
-      toast.success("Transaction updated across all Finance dashboards");
-      setEditing(null);
-      invalidate();
-    } catch (err) {
-      toast.error((err as Error).message || "Failed to update");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirmRemove() {
-    if (!removing || !reason.trim() || busy) return;
-    setBusy(true);
-    try {
-      await removeManualAllocation(
-        removing.id,
-        reason.trim(),
-        Boolean(fin?.needsSchemaSetup)
-      );
-      toast.success("Transaction removed");
-      setRemoving(null);
-      setReason("");
-      invalidate();
-    } catch (err) {
-      toast.error((err as Error).message || "Failed to remove");
-    } finally {
-      setBusy(false);
-    }
-  }
-
   const actions = (p: FinanceAllocationRow) =>
     p.status === "active" ? (
       <div className="flex shrink-0 gap-1">
@@ -178,7 +90,7 @@ function HistoryPage() {
           variant="ghost"
           className="h-9 w-9"
           title="Edit transaction"
-          onClick={() => openEdit(p)}
+          onClick={() => setEditing(p)}
         >
           <Pencil className="h-4 w-4" />
         </Button>
@@ -345,163 +257,18 @@ function HistoryPage() {
         {!rows.length && <Empty>No transactions match these filters.</Empty>}
       </Card>
 
-      <Dialog open={!!editing} onOpenChange={(v) => !v && setEditing(null)}>
-        <DialogContent className="max-w-lg">
-          <DialogHeader>
-            <DialogTitle>Edit {editing?.txn_id}</DialogTitle>
-          </DialogHeader>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Paid Amount (₹)">
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={editForm.paid_amount}
-                onChange={(e) =>
-                  setEditForm((f) => ({ ...f, paid_amount: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Product Material (₹)">
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={editForm.product_amount}
-                onChange={(e) =>
-                  setEditForm((f) => ({ ...f, product_amount: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Delivery (₹)">
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={editForm.delivery_amount}
-                onChange={(e) =>
-                  setEditForm((f) => ({ ...f, delivery_amount: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Profit (₹)">
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={editForm.profit_amount}
-                onChange={(e) =>
-                  setEditForm((f) => ({ ...f, profit_amount: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Food 70% Open (₹)">
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={editForm.food_open_amount}
-                onChange={(e) =>
-                  setEditForm((f) => ({
-                    ...f,
-                    food_open_amount: e.target.value,
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Food 30% Reserve (₹)">
-              <Input
-                type="number"
-                min="0"
-                step="0.01"
-                value={editForm.food_reserve_amount}
-                onChange={(e) =>
-                  setEditForm((f) => ({
-                    ...f,
-                    food_reserve_amount: e.target.value,
-                  }))
-                }
-              />
-            </Field>
-            <Field label="Payment Date">
-              <Input
-                type="date"
-                value={editForm.payment_date}
-                onChange={(e) =>
-                  setEditForm((f) => ({ ...f, payment_date: e.target.value }))
-                }
-              />
-            </Field>
-            <Field label="Payment Method">
-              <Select
-                value={editForm.method}
-                onValueChange={(v) =>
-                  setEditForm((f) => ({ ...f, method: v }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {PAYMENT_METHODS.map((m) => (
-                    <SelectItem key={m} value={m}>
-                      {m}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <div className="sm:col-span-2">
-              <Field label="Notes">
-                <Textarea
-                  rows={2}
-                  value={editForm.notes}
-                  onChange={(e) =>
-                    setEditForm((f) => ({ ...f, notes: e.target.value }))
-                  }
-                />
-              </Field>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setEditing(null)}>
-              Cancel
-            </Button>
-            <Button onClick={saveEdit} disabled={busy}>
-              Save Changes
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AllocationEditDialog
+        entry={editing}
+        onClose={() => setEditing(null)}
+        useFallback={Boolean(fin?.needsSchemaSetup)}
+      />
 
-      <Dialog open={!!removing} onOpenChange={(v) => !v && setRemoving(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Remove {removing?.txn_id}?</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-muted-foreground">
-            This payment split will be reversed across Product, Profit, and
-            Food Material balances.
-          </p>
-          <Textarea
-            placeholder="Reason for removal (required)"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRemoving(null)}>
-              Cancel
-            </Button>
-            <Button
-              variant="destructive"
-              disabled={!reason.trim() || busy}
-              onClick={confirmRemove}
-            >
-              Confirm Remove
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AllocationDeleteDialog
+        entry={removing}
+        onClose={() => setRemoving(null)}
+        useFallback={Boolean(fin?.needsSchemaSetup)}
+        requireReason
+      />
     </div>
   );
 }
