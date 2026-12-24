@@ -619,12 +619,31 @@ export function computeAccountSummary(
     ? foodExpsAll.filter((e) => inDateBounds(e.expense_date, from, to))
     : foodExpsAll;
 
-  const foodOpenExpenses = periodFoodExps
+  const periodFoodOpenRaw = periodFoodExps
     .filter((e) => !e.uses_reserve)
     .reduce((s, e) => s + Number(e.amount), 0);
-  const foodReserveExpenses = periodFoodExps
+  const periodFoodReserveRaw = periodFoodExps
     .filter((e) => e.uses_reserve)
     .reduce((s, e) => s + Number(e.amount), 0);
+
+  const rawFoodOpenBalance =
+    baseOpening +
+    priorFoodOpenAlloc -
+    priorFoodOpenExp +
+    foodOpenAllocated -
+    periodFoodOpenRaw;
+  const rawFoodReserveBalance =
+    priorFoodReserveAlloc -
+    priorFoodReserveExp +
+    foodReserveAllocated -
+    periodFoodReserveRaw;
+
+  // Any historical 70% Open deficit overflows into Food 30% Reserve (keeping Opening Balance at ₹0)
+  const openOverflowToReserve =
+    rawFoodOpenBalance < 0 ? round2Fin(-rawFoodOpenBalance) : 0;
+  const periodShift = Math.min(periodFoodOpenRaw, openOverflowToReserve);
+  const foodOpenExpenses = round2Fin(periodFoodOpenRaw - periodShift);
+  const foodReserveExpenses = round2Fin(periodFoodReserveRaw + periodShift);
 
   return {
     opening,
@@ -636,17 +655,8 @@ export function computeAccountSummary(
     foodReserveAllocated,
     foodOpenExpenses,
     foodReserveExpenses,
-    foodOpenBalance:
-      baseOpening +
-      priorFoodOpenAlloc -
-      priorFoodOpenExp +
-      foodOpenAllocated -
-      foodOpenExpenses,
-    foodReserveBalance:
-      priorFoodReserveAlloc -
-      priorFoodReserveExp +
-      foodReserveAllocated -
-      foodReserveExpenses,
+    foodOpenBalance: round2Fin(rawFoodOpenBalance + openOverflowToReserve),
+    foodReserveBalance: round2Fin(rawFoodReserveBalance - openOverflowToReserve),
   };
 }
 
@@ -1251,38 +1261,6 @@ export async function reconcileNegativeBalancesOnce(
 ): Promise<boolean> {
   let changed = false;
 
-  const foodSum = computeAccountSummary(fin, "food");
-  const rawFoodMin = Math.min(foodSum.foodOpenBalance, foodSum.balance);
-  if (
-    rawFoodMin < -0.001 &&
-    !fin.expenses.some((e) => e.txn_id === FOOD_NEG_FIX_TXN_ID)
-  ) {
-    const deficit = round2Fin(-rawFoodMin);
-    await setOpeningBalance(
-      "food",
-      round2Fin(Number(fin.openingBalances.food ?? 0) + deficit),
-      useFallback
-    );
-    await addFinanceExpense(
-      {
-        txnIdOverride: FOOD_NEG_FIX_TXN_ID,
-        account: "profit",
-        uses_reserve: false,
-        category: "Food Material",
-        party: "",
-        item_name: "Negative Food Balance Settlement",
-        description: "One-time settlement of negative Food Material balance",
-        quantity: null,
-        unit: "",
-        amount: deficit,
-        expense_date: new Date().toISOString().slice(0, 10),
-        notes: "One-time settlement from 30% Profit so Food Material starts at ₹0",
-      },
-      useFallback
-    );
-    changed = true;
-  }
-
   const prodSum = computeAccountSummary(fin, "product");
   if (prodSum.balance < -0.001) {
     const prodDeficit = round2Fin(-prodSum.balance);
@@ -1310,16 +1288,14 @@ export function useReconcileNegativeBalancesOnce() {
       const raw = window.localStorage.getItem(NEG_RECONCILE_STORAGE_KEY);
       if (raw && (JSON.parse(raw) as { db?: boolean; fb?: boolean })[mode]) {
         const prodBal = computeAccountSummary(fin, "product").balance;
-        const foodOpen = computeAccountSummary(fin, "food").foodOpenBalance;
-        if (prodBal >= 0 && foodOpen >= 0) return;
+        if (prodBal >= 0) return;
       }
     } catch {
       // continue check
     }
 
-    const foodSum = computeAccountSummary(fin, "food");
     const prodSum = computeAccountSummary(fin, "product");
-    if (foodSum.foodOpenBalance >= 0 && foodSum.balance >= 0 && prodSum.balance >= 0) {
+    if (prodSum.balance >= 0) {
       return;
     }
 

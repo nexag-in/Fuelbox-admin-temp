@@ -759,6 +759,68 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(computeAccountSummary(fin, "food").balance).toBe(200);
     expect(computeAccountSummary(fin, "product").expenses).toBe(0);
     expect(computeAccountSummary(fin, "product").balance).toBe(500);
+
+    // Food 70% shortfall overflows into Food 30% Reserve while Opening Balance remains ₹0
+    const foodOverflowFin: FinanceData = {
+      ...fin,
+      openingBalances: { product: 0, profit: 0, food: 0, delivery: 0 },
+      allocations: [
+        {
+          id: "a1",
+          txn_id: "TXN-1",
+          client_id: "c1",
+          subscription_id: "s1",
+          payment_id: "p1",
+          client_name: "Test",
+          client_code: "TFBC001",
+          client_phone: "9999999999",
+          kind: "package",
+          boxes: 10,
+          paid_amount: 3294,
+          product_amount: 0,
+          delivery_amount: 0,
+          profit_amount: 0,
+          food_amount: 3294,
+          food_open_amount: 2306,
+          food_reserve_amount: 988,
+          payment_date: "2026-12-23",
+          method: "Cash",
+          notes: "",
+          status: "active",
+          active: true,
+          removed_reason: null,
+          created_at: "2026-12-23",
+        },
+      ],
+      expenses: [
+        {
+          id: "f1",
+          txn_id: "FOD-1",
+          account: "food",
+          uses_reserve: false,
+          category: "Chicken",
+          party: "",
+          item_name: "",
+          description: "",
+          quantity: null,
+          unit: "",
+          amount: 2551,
+          expense_date: "2026-12-23",
+          notes: "",
+          bill_path: null,
+          status: "active",
+          removed_reason: null,
+          created_at: "2026-12-23",
+        },
+      ],
+    };
+    const foodSummary = computeAccountSummary(foodOverflowFin, "food");
+    expect(foodSummary.opening).toBe(0);
+    expect(foodSummary.foodOpenBalance).toBe(0);
+    expect(foodSummary.foodOpenExpenses).toBe(2306);
+    expect(foodSummary.foodReserveExpenses).toBe(245);
+    expect(foodSummary.foodReserveBalance).toBe(743);
+    expect(foodSummary.balance).toBe(743);
     expect(FOOD_NEG_FIX_TXN_ID).toBe("PRF-FIX-FOOD-NEG");
   });
 });
