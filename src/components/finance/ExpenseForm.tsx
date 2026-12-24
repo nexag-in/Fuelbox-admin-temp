@@ -103,7 +103,9 @@ export function ExpenseForm({
           : ""
       : account === "product"
         ? "Nos"
-        : "";
+        : account === "delivery" && cat === "Petrol"
+          ? "Liters"
+          : "";
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -120,8 +122,12 @@ export function ExpenseForm({
       toast.error("Supplier and product name are required");
       return;
     }
-    if (account === "delivery" && !f.party.trim()) {
-      toast.error("Delivery partner / recipient is required");
+    if (account === "delivery" && cat === "Petrol" && !(Number(f.quantity) > 0)) {
+      toast.error("Enter valid liters");
+      return;
+    }
+    if (account === "delivery" && cat === "Service" && !f.description.trim()) {
+      toast.error("Service details are required");
       return;
     }
     if (account === "profit" && !f.party.trim()) {
@@ -160,14 +166,21 @@ export function ExpenseForm({
         }
       }
 
+      const isDeliveryPetrol = account === "delivery" && cat === "Petrol";
+      const isDeliveryService = account === "delivery" && cat === "Service";
+
       const payload = {
         account,
         uses_reserve: account === "food" ? f.usesReserve : false,
         category: cat,
-        party: f.party.trim(),
-        item_name: f.item.trim(),
-        description: f.description.trim(),
-        quantity: f.quantity ? Number(f.quantity) : null,
+        party: isDeliveryPetrol || isDeliveryService ? "" : f.party.trim(),
+        item_name: isDeliveryPetrol || isDeliveryService ? "" : f.item.trim(),
+        description: isDeliveryPetrol ? "" : f.description.trim(),
+        quantity: isDeliveryService
+          ? null
+          : f.quantity
+            ? Number(f.quantity)
+            : null,
         unit,
         amount,
         expense_date: f.date,
@@ -223,7 +236,13 @@ export function ExpenseForm({
               <Select
                 value={cat}
                 onValueChange={(v) =>
-                  setF((p) => ({ ...p, category: v, item: "" }))
+                  setF((p) => ({
+                    ...p,
+                    category: v,
+                    item: "",
+                    description: "",
+                    quantity: "",
+                  }))
                 }
               >
                 <SelectTrigger className="bg-card">
@@ -291,7 +310,32 @@ export function ExpenseForm({
             </>
           )}
 
-          {account === "delivery" && cat && (
+          {account === "delivery" && cat === "Petrol" && (
+            <Field label="Liters">
+              <Input
+                type="number"
+                min="0"
+                step="any"
+                placeholder="e.g. 5"
+                value={f.quantity}
+                onChange={set("quantity")}
+                required
+              />
+            </Field>
+          )}
+
+          {account === "delivery" && cat === "Service" && (
+            <Field label="Service Details">
+              <Input
+                value={f.description}
+                onChange={set("description")}
+                placeholder="What service was done…"
+                required
+              />
+            </Field>
+          )}
+
+          {account === "delivery" && cat && cat !== "Petrol" && cat !== "Service" && (
             <>
               <Field label="Delivery Partner / Recipient">
                 <Input
@@ -429,7 +473,11 @@ export function ExpenseForm({
               <div className="md:col-span-2">
                 <Button type="submit" disabled={busy}>
                   {busy && <Loader2 className="h-4 w-4 animate-spin" />}
-                  {expense ? "Save Changes" : "Save Expense"}
+                  {expense
+                    ? "Save Changes"
+                    : account === "delivery"
+                      ? "OK / Save"
+                      : "Save Expense"}
                 </Button>
               </div>
             </>

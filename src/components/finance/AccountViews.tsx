@@ -52,6 +52,7 @@ import {
 import {
   ACCOUNT_LABEL,
   ddmmyyyy,
+  formatExpenseDetails,
   inDateBounds,
   inRange,
   rangeDates,
@@ -281,7 +282,7 @@ export function AccountDashboard({
                     <TableCell>{ddmmyyyy(e.expense_date)}</TableCell>
                     <TableCell>{e.category}</TableCell>
                     <TableCell className="max-w-40 truncate">
-                      {e.party || e.item_name || e.description || "—"}
+                      {formatExpenseDetails(e)}
                     </TableCell>
                     <TableCell className="text-right font-medium">
                       {rupee(e.amount)}
@@ -427,11 +428,14 @@ export function ExpenseHistory({
                   <p className="break-words font-semibold">
                     {e.category} · {rupee(e.amount)}
                   </p>
-                  <p className="break-words text-sm">
-                    {[e.item_name, e.description, e.party]
-                      .filter(Boolean)
-                      .join(" · ") || "—"}
-                  </p>
+                  {([e.item_name, e.description, e.party].some(Boolean) ||
+                    e.quantity == null) && (
+                    <p className="break-words text-sm">
+                      {[e.item_name, e.description, e.party]
+                        .filter(Boolean)
+                        .join(" · ") || "—"}
+                    </p>
+                  )}
                   <p className="mt-1 text-xs text-muted-foreground">
                     {ddmmyyyy(e.expense_date)} · {e.txn_id}
                     {account === "food"
@@ -474,12 +478,18 @@ export function ExpenseHistory({
                 <TableHead>Txn ID</TableHead>
                 <TableHead>Date</TableHead>
                 <TableHead>Category</TableHead>
+                {account !== "delivery" && (
+                  <TableHead>
+                    {account === "profit" ? "Paid To" : "Supplier"}
+                  </TableHead>
+                )}
                 <TableHead>
-                  {account === "profit" ? "Paid To" : "Supplier"}
+                  {account === "delivery" ? "Details" : "Item / Reason"}
                 </TableHead>
-                <TableHead>Item / Reason</TableHead>
                 {account === "food" && <TableHead>Budget</TableHead>}
-                <TableHead>Qty</TableHead>
+                <TableHead>
+                  {account === "delivery" ? "Liters / Qty" : "Qty"}
+                </TableHead>
                 <TableHead className="text-right">Amount</TableHead>
                 <TableHead>Bill</TableHead>
                 <TableHead>Actions</TableHead>
@@ -494,10 +504,16 @@ export function ExpenseHistory({
                   <TableCell className="font-mono text-xs">{e.txn_id}</TableCell>
                   <TableCell>{ddmmyyyy(e.expense_date)}</TableCell>
                   <TableCell>{e.category}</TableCell>
-                  <TableCell>{e.party || "—"}</TableCell>
+                  {account !== "delivery" && (
+                    <TableCell>{e.party || "—"}</TableCell>
+                  )}
                   <TableCell className="max-w-48 truncate">
-                    {[e.item_name, e.description].filter(Boolean).join(" · ") ||
-                      "—"}
+                    {(account === "delivery"
+                      ? [e.item_name, e.description, e.party]
+                      : [e.item_name, e.description]
+                    )
+                      .filter(Boolean)
+                      .join(" · ") || "—"}
                   </TableCell>
                   {account === "food" && (
                     <TableCell className="text-xs">

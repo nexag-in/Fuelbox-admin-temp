@@ -29,7 +29,13 @@ import {
 } from "@/lib/data";
 import { computeAccountSummary, PROFIT_12K_TXN_ID } from "@/lib/finance-data";
 import type { FinanceData } from "@/lib/finance-data";
-import { activeClientMealNames, createFinanceDateFilter, getActiveClients } from "@/lib/finance-utils";
+import {
+  activeClientMealNames,
+  createFinanceDateFilter,
+  DELIVERY_CATEGORIES,
+  formatExpenseDetails,
+  getActiveClients,
+} from "@/lib/finance-utils";
 
 describe("Finance Splits & Kitchen Active Clients", () => {
   const today = "2026-12-19"; // Saturday
@@ -540,5 +546,91 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     );
     expect(merged.merged).toBe(true);
     expect(merged.items).toEqual([{ name: "Chicken", qty: "150g" }]);
+  });
+
+  it("restricts Delivery expense categories to Petrol and Service, formats liters/details cleanly, and updates Delivery balance", () => {
+    expect([...DELIVERY_CATEGORIES]).toEqual(["Petrol", "Service"]);
+
+    expect(
+      formatExpenseDetails({
+        party: "",
+        item_name: "",
+        description: "",
+        quantity: 4.5,
+        unit: "Liters",
+      })
+    ).toBe("4.5 Liters");
+
+    expect(
+      formatExpenseDetails({
+        party: "",
+        item_name: "",
+        description: "Oil change & brake check",
+        quantity: null,
+        unit: "",
+      })
+    ).toBe("Oil change & brake check");
+
+    const fin: FinanceData = {
+      needsSchemaSetup: false,
+      settings: {
+        id: 1,
+        product_per_box: 20,
+        delivery_per_box: 8,
+        profit_per_box: 100,
+        food_open_pct: 70,
+        food_reserve_pct: 30,
+        updated_at: "2026-12-24",
+      },
+      openingBalances: { product: 0, profit: 0, food: 0, delivery: 1000 },
+      allocations: [],
+      expenses: [
+        {
+          id: "d1",
+          txn_id: "DLV-101",
+          account: "delivery",
+          uses_reserve: false,
+          category: "Petrol",
+          party: "",
+          item_name: "",
+          description: "",
+          quantity: 5,
+          unit: "Liters",
+          amount: 520,
+          expense_date: "2026-12-24",
+          notes: "",
+          bill_path: null,
+          status: "active",
+          removed_reason: null,
+          created_at: "2026-12-24",
+        },
+        {
+          id: "d2",
+          txn_id: "DLV-102",
+          account: "delivery",
+          uses_reserve: false,
+          category: "Service",
+          party: "",
+          item_name: "",
+          description: "Chain lubrication & general service",
+          quantity: null,
+          unit: "",
+          amount: 350,
+          expense_date: "2026-12-24",
+          notes: "",
+          bill_path: null,
+          status: "active",
+          removed_reason: null,
+          created_at: "2026-12-24",
+        },
+      ],
+      manualIncome: [],
+      dailyFoodChecks: [],
+    };
+
+    const summary = computeAccountSummary(fin, "delivery");
+    expect(summary.expenses).toBe(870);
+    expect(summary.balance).toBe(130);
+    expect(summary.purchases).toBe(2);
   });
 });

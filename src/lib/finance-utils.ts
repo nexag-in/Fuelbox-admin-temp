@@ -10,12 +10,25 @@ export const ACCOUNT_LABEL: Record<FinAccount, string> = {
   delivery: "Delivery",
 };
 
-export const DELIVERY_CATEGORIES = [
-  "Delivery Partner Payout",
-  "Fuel Allowance",
-  "Route Bonus",
-  "Other Delivery",
-] as const;
+export const DELIVERY_CATEGORIES = ["Petrol", "Service"] as const;
+
+export function formatExpenseDetails(e: {
+  party?: string | null;
+  item_name?: string | null;
+  description?: string | null;
+  quantity?: number | null;
+  unit?: string | null;
+}): string {
+  const text = [e.item_name, e.description, e.party]
+    .filter((v): v is string => Boolean(v && v.trim()))
+    .join(" · ");
+  const qty =
+    e.quantity != null
+      ? `${e.quantity}${e.unit ? ` ${e.unit}` : ""}`
+      : "";
+  if (text && qty) return `${qty} · ${text}`;
+  return text || qty || "—";
+}
 
 export const PAYMENT_METHODS = [
   "UPI",

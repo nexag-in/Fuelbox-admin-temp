@@ -4,7 +4,11 @@ import type {
   FinanceAllocationRow,
   FinanceExpenseRow,
 } from "./finance-data";
-import { ACCOUNT_LABEL, type FinAccount } from "./finance-utils";
+import {
+  ACCOUNT_LABEL,
+  formatExpenseDetails,
+  type FinAccount,
+} from "./finance-utils";
 import type { AllData } from "./data";
 
 export const allocAmount = (a: FinanceAllocationRow, acc: FinAccount) =>
@@ -41,9 +45,7 @@ export function ledger(
         date: e.expense_date,
         txn_id: e.txn_id,
         type: `Expense – ${e.category}`,
-        details: [e.party, e.item_name, e.description]
-          .filter(Boolean)
-          .join(" · "),
+        details: formatExpenseDetails(e),
         credit: 0,
         debit: Number(e.amount),
       })),
