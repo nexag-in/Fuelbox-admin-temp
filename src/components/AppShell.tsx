@@ -24,8 +24,13 @@ import {
   X,
 } from "lucide-react";
 import { useState, type ReactNode } from "react";
-import { useClearAllMenusFreshOnce } from "@/lib/client-menus";
-import { useSeedProfit12kOnce } from "@/lib/finance-data";
+import {
+  useClearAllMenusFreshOnce,
+} from "@/lib/client-menus";
+import {
+  useReconcileNegativeBalancesOnce,
+  useSeedProfit12kOnce,
+} from "@/lib/finance-data";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -58,6 +63,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useClearAllMenusFreshOnce();
   useSeedProfit12kOnce();
+  useReconcileNegativeBalancesOnce();
   return (
     <div className="min-h-screen">
       <div className="bg-wine text-wine-foreground">

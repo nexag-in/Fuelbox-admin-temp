@@ -12,6 +12,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, PageHeader } from "./FinanceUi";
 import {
   DELIVERY_CATEGORIES,
@@ -23,7 +30,9 @@ import {
 import { todayISO } from "@/lib/schedule";
 import {
   addFinanceExpense,
+  addFoodExpenseWithProfitFallback,
   computeAccountSummary,
+  evaluateFoodExpenseFunding,
   updateFinanceExpense,
   useFinanceData,
   useInvalidateFinance,
@@ -39,6 +48,7 @@ const TITLES: Record<FinAccount, string> = {
 
 const emptyForm = () => ({
   category: "",
+  subCategory: "",
   party: "",
   item: "",
   description: "",
@@ -60,12 +70,17 @@ export function ExpenseForm({
 }) {
   const { data: fin } = useFinanceData();
   const s = computeAccountSummary(fin, account);
+  const profitSummary = computeAccountSummary(fin, "profit");
   const invalidate = useInvalidateFinance();
 
   const [f, setF] = useState(
     expense
       ? {
           category: expense.category,
+          subCategory:
+            expense.account === "profit" && expense.category === "Food Material"
+              ? expense.description || ""
+              : "",
           party: expense.party ?? "",
           item: expense.item_name ?? "",
           description: expense.description ?? "",
@@ -82,6 +97,11 @@ export function ExpenseForm({
   );
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
+  const [confirmFoodProfit, setConfirmFoodProfit] = useState<{
+    fromFood70: number;
+    fromProfit: number;
+    payload: Parameters<typeof addFinanceExpense>[0];
+  } | null>(null);
 
   const set =
     (k: keyof Omit<typeof f, "usesReserve">) =>
@@ -89,19 +109,23 @@ export function ExpenseForm({
       setF((p) => ({ ...p, [k]: e.target.value }));
 
   const cat = f.category;
-  const showUpload = account !== "food";
+  const isProfitFood = account === "profit" && cat === "Food Material";
+  const isProfitProduct = account === "profit" && cat === "Product Material";
+  const activeFoodCat = account === "food" ? cat : isProfitFood ? f.subCategory : "";
+
+  const showUpload = account !== "food" && !isProfitFood;
   const qtyLabel =
-    account === "food" && ["Chicken", "Paneer"].includes(cat)
+    (account === "food" || isProfitFood) && ["Chicken", "Paneer"].includes(activeFoodCat)
       ? "Quantity (KG)"
       : "Quantity";
   const unit =
-    account === "food"
-      ? ["Chicken", "Paneer"].includes(cat)
+    account === "food" || isProfitFood
+      ? ["Chicken", "Paneer"].includes(activeFoodCat)
         ? "KG"
-        : cat === "Eggs" || cat === "Chapathi"
+        : activeFoodCat === "Eggs" || activeFoodCat === "Chapathi"
           ? "Nos"
           : ""
-      : account === "product"
+      : account === "product" || isProfitProduct
         ? "Nos"
         : account === "delivery" && cat === "Petrol"
           ? "Liters"
@@ -118,7 +142,7 @@ export function ExpenseForm({
       toast.error("Enter a valid amount");
       return;
     }
-    if (account === "product" && (!f.party.trim() || !f.item.trim())) {
+    if ((account === "product" || isProfitProduct) && (!f.party.trim() || !f.item.trim())) {
       toast.error("Supplier and product name are required");
       return;
     }
@@ -130,7 +154,7 @@ export function ExpenseForm({
       toast.error("Service details are required");
       return;
     }
-    if (account === "profit" && !f.party.trim()) {
+    if (account === "profit" && !isProfitFood && !isProfitProduct && !f.party.trim()) {
       toast.error("Paid To is required");
       return;
     }
@@ -138,9 +162,13 @@ export function ExpenseForm({
       toast.error("Enter the custom expense name");
       return;
     }
+    if (isProfitFood && !f.subCategory) {
+      toast.error("Select a Food Material item category");
+      return;
+    }
     if (
-      account === "food" &&
-      ["Chicken", "Paneer", "Fruits", "Vegetables", "Others"].includes(cat) &&
+      (account === "food" || isProfitFood) &&
+      ["Chicken", "Paneer", "Fruits", "Vegetables", "Others"].includes(activeFoodCat) &&
       !f.item.trim()
     ) {
       toast.error("Please fill in the item details");
@@ -150,6 +178,18 @@ export function ExpenseForm({
       toast.error("Quantity cannot be negative");
       return;
     }
+
+    if (!expense) {
+      if (account === "product" && amount > Math.max(0, s.balance) + 0.001) {
+        toast.error("Insufficient balance. Cannot add this expense.");
+        return;
+      }
+      if (account === "profit" && amount > Math.max(0, s.balance) + 0.001) {
+        toast.error("Insufficient balance. Cannot add this expense.");
+        return;
+      }
+    }
+
     if (busy) return;
     setBusy(true);
     try {
@@ -174,8 +214,17 @@ export function ExpenseForm({
         uses_reserve: account === "food" ? f.usesReserve : false,
         category: cat,
         party: isDeliveryPetrol || isDeliveryService ? "" : f.party.trim(),
-        item_name: isDeliveryPetrol || isDeliveryService ? "" : f.item.trim(),
-        description: isDeliveryPetrol ? "" : f.description.trim(),
+        item_name:
+          isDeliveryPetrol || isDeliveryService
+            ? ""
+            : isProfitFood
+              ? [f.subCategory, f.item.trim()].filter(Boolean).join(" · ")
+              : f.item.trim(),
+        description: isDeliveryPetrol
+          ? ""
+          : isProfitFood
+            ? f.description.trim() || f.subCategory
+            : f.description.trim(),
         quantity: isDeliveryService
           ? null
           : f.quantity
@@ -197,8 +246,46 @@ export function ExpenseForm({
         return;
       }
 
-      const saved = await addFinanceExpense(payload, useFallback);
-      toast.success(`Saved ${saved.txn_id} – ${rupee(amount)} deducted`);
+      if (account === "food") {
+        if (f.usesReserve) {
+          if (amount > Math.max(0, s.foodReserveBalance) + 0.001) {
+            toast.error("Insufficient amount to add this expense.");
+            return;
+          }
+          const saved = await addFinanceExpense(payload, useFallback);
+          toast.success(`Saved ${saved.txn_id} – ${rupee(amount)} deducted`);
+        } else {
+          const decision = evaluateFoodExpenseFunding({
+            amount,
+            foodOpenBalance: s.foodOpenBalance,
+            profitBalance: profitSummary.balance,
+          });
+          if (decision.kind === "blocked") {
+            toast.error(decision.message);
+            return;
+          }
+          if (decision.kind === "needs_profit_confirm") {
+            setConfirmFoodProfit({
+              fromFood70: decision.fromFood70,
+              fromProfit: decision.fromProfit,
+              payload,
+            });
+            return;
+          }
+          const saved = await addFinanceExpense(payload, useFallback);
+          toast.success(`Saved ${saved.txn_id} – ${rupee(amount)} deducted`);
+        }
+      } else {
+        const saved = await addFinanceExpense(payload, useFallback);
+        toast.success(
+          isProfitFood
+            ? `Saved ${saved.txn_id} – ${rupee(amount)} deducted from Profit & logged in Food Material`
+            : isProfitProduct
+              ? `Saved ${saved.txn_id} – ${rupee(amount)} deducted from Profit & logged in Product Material`
+              : `Saved ${saved.txn_id} – ${rupee(amount)} deducted`
+        );
+      }
+
       setF({
         ...emptyForm(),
         category: account === "product" ? "Product Purchase" : "",
@@ -208,6 +295,32 @@ export function ExpenseForm({
       onDone?.();
     } catch (err) {
       toast.error((err as Error).message || "Failed to save expense");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirmUseProfitForFood() {
+    if (!confirmFoodProfit || !fin || busy) return;
+    setBusy(true);
+    try {
+      const useFallback = Boolean(fin.needsSchemaSetup);
+      const res = await addFoodExpenseWithProfitFallback({
+        fin,
+        input: confirmFoodProfit.payload,
+        allowProfitFallback: true,
+        useFallback,
+      });
+      toast.success(
+        `Saved: ${rupee(res.paidFromFood)} from 70% Food + ${rupee(res.splitToProfit)} from 30% Profit`
+      );
+      setConfirmFoodProfit(null);
+      setF({ ...emptyForm() });
+      setFile(null);
+      invalidate();
+      onDone?.();
+    } catch (err) {
+      toast.error((err as Error).message || "Insufficient amount to add this expense.");
     } finally {
       setBusy(false);
     }
@@ -239,6 +352,7 @@ export function ExpenseForm({
                   setF((p) => ({
                     ...p,
                     category: v,
+                    subCategory: "",
                     item: "",
                     description: "",
                     quantity: "",
@@ -266,7 +380,7 @@ export function ExpenseForm({
             </Field>
           )}
 
-          {account === "product" && (
+          {(account === "product" || isProfitProduct) && (
             <>
               <Field label="Company / Supplier Name">
                 <Input
@@ -294,7 +408,7 @@ export function ExpenseForm({
             </>
           )}
 
-          {account === "profit" && cat && (
+          {account === "profit" && cat && !isProfitFood && !isProfitProduct && (
             <>
               {cat === "Other Expenses" && (
                 <Field label="Custom Expense Name">
@@ -308,6 +422,28 @@ export function ExpenseForm({
                 <Input value={f.description} onChange={set("description")} />
               </Field>
             </>
+          )}
+
+          {isProfitFood && (
+            <Field label="Select Food Category">
+              <Select
+                value={f.subCategory}
+                onValueChange={(v) =>
+                  setF((p) => ({ ...p, subCategory: v, item: "", description: "" }))
+                }
+              >
+                <SelectTrigger className="bg-card">
+                  <SelectValue placeholder="Choose food item…" />
+                </SelectTrigger>
+                <SelectContent>
+                  {FOOD_CATEGORIES.map((fc) => (
+                    <SelectItem key={fc} value={fc}>
+                      {fc}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
           )}
 
           {account === "delivery" && cat === "Petrol" && (
@@ -357,9 +493,9 @@ export function ExpenseForm({
             </>
           )}
 
-          {account === "food" && cat && (
+          {(account === "food" || isProfitFood) && activeFoodCat && (
             <>
-              {cat === "Chicken" && (
+              {activeFoodCat === "Chicken" && (
                 <Field label="Chicken Details / Type">
                   <Input
                     value={f.item}
@@ -368,7 +504,7 @@ export function ExpenseForm({
                   />
                 </Field>
               )}
-              {cat === "Paneer" && (
+              {activeFoodCat === "Paneer" && (
                 <Field label="Paneer Details / Type">
                   <Input
                     value={f.item}
@@ -377,17 +513,17 @@ export function ExpenseForm({
                   />
                 </Field>
               )}
-              {cat === "Fruits" && (
+              {activeFoodCat === "Fruits" && (
                 <Field label="Fruit Name">
                   <Input value={f.item} onChange={set("item")} />
                 </Field>
               )}
-              {cat === "Vegetables" && (
+              {activeFoodCat === "Vegetables" && (
                 <Field label="Vegetable Name">
                   <Input value={f.item} onChange={set("item")} />
                 </Field>
               )}
-              {cat === "Others" && (
+              {activeFoodCat === "Others" && (
                 <>
                   <Field label="What did you purchase?">
                     <Input value={f.description} onChange={set("description")} />
@@ -484,6 +620,51 @@ export function ExpenseForm({
           )}
         </form>
       </div>
+
+      <Dialog
+        open={Boolean(confirmFoodProfit)}
+        onOpenChange={(v) => {
+          if (!v && confirmFoodProfit) {
+            setConfirmFoodProfit(null);
+            toast.error("Insufficient amount to add this expense.");
+          }
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Insufficient Balance in 70%</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-foreground">
+            Insufficient balance in 70%. Do you want to use 30% (Profit) balance?
+          </p>
+          {confirmFoodProfit && (
+            <div className="space-y-1.5 rounded-xl border bg-muted/50 p-3 text-xs">
+              <div className="flex justify-between">
+                <span>Remaining 70% Food Balance used (to ₹0):</span>
+                <strong>{rupee(confirmFoodProfit.fromFood70)}</strong>
+              </div>
+              <div className="flex justify-between">
+                <span>Deducted from 30% (Profit) Balance:</span>
+                <strong>{rupee(confirmFoodProfit.fromProfit)}</strong>
+              </div>
+            </div>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setConfirmFoodProfit(null);
+                toast.error("Insufficient amount to add this expense.");
+              }}
+            >
+              No / Cancel
+            </Button>
+            <Button disabled={busy} onClick={confirmUseProfitForFood}>
+              Yes, Use 30% (Profit)
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

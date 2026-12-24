@@ -131,12 +131,23 @@ export function computeEodReport(
   const periodExps = allActiveExps.filter((e) =>
     inDateBounds(e.expense_date, from, to)
   );
-  const foodExpsPeriod = periodExps.filter((e) => e.account === "food");
+  const foodExpsPeriod = periodExps.filter(
+    (e) =>
+      e.account === "food" ||
+      (e.account === "profit" && e.category === "Food Material")
+  );
   const delExpsPeriod = periodExps.filter((e) => e.account === "delivery");
-  const prodExpsPeriod = periodExps.filter((e) => e.account === "product");
+  const prodExpsPeriod = periodExps.filter(
+    (e) =>
+      e.account === "product" ||
+      (e.account === "profit" && e.category === "Product Material")
+  );
 
   const foodExpsOnCheckDate = allActiveExps.filter(
-    (e) => e.account === "food" && e.expense_date.slice(0, 10) === checkDate
+    (e) =>
+      (e.account === "food" ||
+        (e.account === "profit" && e.category === "Food Material")) &&
+      e.expense_date.slice(0, 10) === checkDate
   );
   const foodNoExpenseMarked = Boolean(
     finData?.dailyFoodChecks?.find((c) => c.check_date === checkDate)?.no_expense

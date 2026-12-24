@@ -815,6 +815,7 @@ export type AddExpenseInput = {
   expense_date: string;
   notes: string;
   bill_path?: string | null;
+  txnIdOverride?: string;
 };
 
 export async function addFinanceExpense(
@@ -830,7 +831,7 @@ export async function addFinanceExpense(
           ? "DLV"
           : "FOD";
   const payload = {
-    txn_id: makeTxn(prefix),
+    txn_id: input.txnIdOverride || makeTxn(prefix),
     account: input.account,
     uses_reserve: Boolean(input.uses_reserve),
     category: input.category,
@@ -1120,6 +1121,223 @@ export function useSeedProfit12kOnce() {
         const created = await ensureProfit12kEntry(fin, useFallback);
         markProfit12kSeeded(mode);
         if (created) {
+          await qc.invalidateQueries({ queryKey: financeKeys.all });
+        }
+      } catch {
+        // retry on next mount if transient error
+      } finally {
+        busyRef.current = false;
+      }
+    })();
+  }, [fin, qc]);
+}
+
+export const FOOD_NEG_FIX_TXN_ID = "PRF-FIX-FOOD-NEG";
+const NEG_RECONCILE_STORAGE_KEY = "tfbc_neg_balances_reconciled_v1";
+
+const round2Fin = (n: number) => Math.round(n * 100) / 100;
+
+export type FoodFundingDecision =
+  | { kind: "direct_food" }
+  | { kind: "needs_profit_confirm"; fromFood70: number; fromProfit: number }
+  | { kind: "blocked"; message: string };
+
+export function evaluateFoodExpenseFunding(params: {
+  amount: number;
+  foodOpenBalance: number;
+  profitBalance: number;
+}): FoodFundingDecision {
+  const amt = round2Fin(params.amount);
+  const avail70 = Math.max(0, round2Fin(params.foodOpenBalance));
+  const availProfit = Math.max(0, round2Fin(params.profitBalance));
+
+  if (amt <= 0) {
+    return { kind: "blocked", message: "Enter a valid amount" };
+  }
+  if (amt <= avail70 + 0.001) {
+    return { kind: "direct_food" };
+  }
+  const shortfall = round2Fin(amt - avail70);
+  if (availProfit + 0.001 < shortfall) {
+    return { kind: "blocked", message: "Insufficient amount to add this expense." };
+  }
+  return {
+    kind: "needs_profit_confirm",
+    fromFood70: avail70,
+    fromProfit: shortfall,
+  };
+}
+
+export async function addFoodExpenseWithProfitFallback(params: {
+  fin: FinanceData;
+  input: Omit<AddExpenseInput, "account">;
+  allowProfitFallback: boolean;
+  useFallback: boolean;
+}): Promise<{ splitToProfit: number; paidFromFood: number }> {
+  const { fin, input, allowProfitFallback, useFallback } = params;
+  const foodSum = computeAccountSummary(fin, "food");
+  const profitSum = computeAccountSummary(fin, "profit");
+
+  if (input.uses_reserve) {
+    if (input.amount > Math.max(0, foodSum.foodReserveBalance) + 0.001) {
+      throw new Error("Insufficient amount to add this expense.");
+    }
+    await addFinanceExpense({ ...input, account: "food" }, useFallback);
+    return { splitToProfit: 0, paidFromFood: input.amount };
+  }
+
+  const plan = evaluateFoodExpenseFunding({
+    amount: input.amount,
+    foodOpenBalance: foodSum.foodOpenBalance,
+    profitBalance: profitSum.balance,
+  });
+
+  if (plan.kind === "blocked") {
+    throw new Error(plan.message);
+  }
+
+  if (plan.kind === "direct_food") {
+    await addFinanceExpense({ ...input, account: "food" }, useFallback);
+    return { splitToProfit: 0, paidFromFood: input.amount };
+  }
+
+  if (!allowProfitFallback) {
+    throw new Error("Insufficient amount to add this expense.");
+  }
+
+  const noteTag = `[70% Food: ${plan.fromFood70}, 30% Profit: ${plan.fromProfit}]`;
+  const mergedNotes = [input.notes, noteTag].filter(Boolean).join(" · ");
+
+  if (plan.fromFood70 > 0) {
+    await addFinanceExpense(
+      {
+        ...input,
+        account: "food",
+        amount: plan.fromFood70,
+        notes: mergedNotes,
+      },
+      useFallback
+    );
+  }
+
+  const foodDesc = [input.category, input.item_name, input.description]
+    .filter(Boolean)
+    .join(" · ");
+  await addFinanceExpense(
+    {
+      ...input,
+      account: "profit",
+      uses_reserve: false,
+      category: "Food Material",
+      item_name: foodDesc || "Food Material",
+      description: input.description || input.category,
+      amount: plan.fromProfit,
+      notes: mergedNotes,
+    },
+    useFallback
+  );
+
+  return { splitToProfit: plan.fromProfit, paidFromFood: plan.fromFood70 };
+}
+
+/**
+ * One-time automatic settlement of any pre-existing negative Food or Product balances:
+ * - Negative Food balance resets to ₹0 and deducts that exact deficit from Profit.
+ * - Negative Product balance resets cleanly to ₹0.
+ */
+export async function reconcileNegativeBalancesOnce(
+  fin: FinanceData,
+  useFallback: boolean
+): Promise<boolean> {
+  let changed = false;
+
+  const foodSum = computeAccountSummary(fin, "food");
+  const rawFoodMin = Math.min(foodSum.foodOpenBalance, foodSum.balance);
+  if (
+    rawFoodMin < -0.001 &&
+    !fin.expenses.some((e) => e.txn_id === FOOD_NEG_FIX_TXN_ID)
+  ) {
+    const deficit = round2Fin(-rawFoodMin);
+    await setOpeningBalance(
+      "food",
+      round2Fin(Number(fin.openingBalances.food ?? 0) + deficit),
+      useFallback
+    );
+    await addFinanceExpense(
+      {
+        txnIdOverride: FOOD_NEG_FIX_TXN_ID,
+        account: "profit",
+        uses_reserve: false,
+        category: "Food Material",
+        party: "",
+        item_name: "Negative Food Balance Settlement",
+        description: "One-time settlement of negative Food Material balance",
+        quantity: null,
+        unit: "",
+        amount: deficit,
+        expense_date: new Date().toISOString().slice(0, 10),
+        notes: "One-time settlement from 30% Profit so Food Material starts at ₹0",
+      },
+      useFallback
+    );
+    changed = true;
+  }
+
+  const prodSum = computeAccountSummary(fin, "product");
+  if (prodSum.balance < -0.001) {
+    const prodDeficit = round2Fin(-prodSum.balance);
+    await setOpeningBalance(
+      "product",
+      round2Fin(Number(fin.openingBalances.product ?? 0) + prodDeficit),
+      useFallback
+    );
+    changed = true;
+  }
+
+  return changed;
+}
+
+export function useReconcileNegativeBalancesOnce() {
+  const qc = useQueryClient();
+  const { data: fin } = useFinanceData();
+  const busyRef = useRef(false);
+
+  useEffect(() => {
+    if (!fin || busyRef.current) return;
+    const useFallback = Boolean(fin.needsSchemaSetup);
+    const mode: "db" | "fb" = useFallback ? "fb" : "db";
+    try {
+      const raw = window.localStorage.getItem(NEG_RECONCILE_STORAGE_KEY);
+      if (raw && (JSON.parse(raw) as { db?: boolean; fb?: boolean })[mode]) {
+        const prodBal = computeAccountSummary(fin, "product").balance;
+        const foodOpen = computeAccountSummary(fin, "food").foodOpenBalance;
+        if (prodBal >= 0 && foodOpen >= 0) return;
+      }
+    } catch {
+      // continue check
+    }
+
+    const foodSum = computeAccountSummary(fin, "food");
+    const prodSum = computeAccountSummary(fin, "product");
+    if (foodSum.foodOpenBalance >= 0 && foodSum.balance >= 0 && prodSum.balance >= 0) {
+      return;
+    }
+
+    busyRef.current = true;
+    (async () => {
+      try {
+        const changed = await reconcileNegativeBalancesOnce(fin, useFallback);
+        try {
+          const raw = window.localStorage.getItem(NEG_RECONCILE_STORAGE_KEY);
+          const parsed = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
+          window.localStorage.setItem(
+            NEG_RECONCILE_STORAGE_KEY,
+            JSON.stringify({ ...parsed, [mode]: true })
+          );
+        } catch {
+          // ignore
+        }
+        if (changed) {
           await qc.invalidateQueries({ queryKey: financeKeys.all });
         }
       } catch {

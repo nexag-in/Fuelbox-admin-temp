@@ -27,7 +27,12 @@ import {
   sortClientsActiveFirst,
   type AllData,
 } from "@/lib/data";
-import { computeAccountSummary, PROFIT_12K_TXN_ID } from "@/lib/finance-data";
+import {
+  computeAccountSummary,
+  evaluateFoodExpenseFunding,
+  FOOD_NEG_FIX_TXN_ID,
+  PROFIT_12K_TXN_ID,
+} from "@/lib/finance-data";
 import type { FinanceData } from "@/lib/finance-data";
 import {
   activeClientMealNames,
@@ -35,6 +40,8 @@ import {
   DELIVERY_CATEGORIES,
   formatExpenseDetails,
   getActiveClients,
+  isProfitLinkedExpenseFor,
+  PROFIT_CATEGORIES,
 } from "@/lib/finance-utils";
 
 describe("Finance Splits & Kitchen Active Clients", () => {
@@ -632,5 +639,126 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(summary.expenses).toBe(870);
     expect(summary.balance).toBe(130);
     expect(summary.purchases).toBe(2);
+  });
+
+  it("enforces Food 70/30 Profit fallback, zero-negative balances, and Profit Material sub-category linking", () => {
+    expect([...PROFIT_CATEGORIES]).toContain("Food Material");
+    expect([...PROFIT_CATEGORIES]).toContain("Product Material");
+
+    expect(
+      isProfitLinkedExpenseFor(
+        { account: "profit", category: "Food Material" },
+        "food"
+      )
+    ).toBe(true);
+    expect(
+      isProfitLinkedExpenseFor(
+        { account: "profit", category: "Food Material" },
+        "product"
+      )
+    ).toBe(false);
+    expect(
+      isProfitLinkedExpenseFor(
+        { account: "profit", category: "Product Material" },
+        "product"
+      )
+    ).toBe(true);
+
+    expect(
+      evaluateFoodExpenseFunding({
+        amount: 300,
+        foodOpenBalance: 500,
+        profitBalance: 1000,
+      })
+    ).toEqual({ kind: "direct_food" });
+
+    expect(
+      evaluateFoodExpenseFunding({
+        amount: 800,
+        foodOpenBalance: 300,
+        profitBalance: 1000,
+      })
+    ).toEqual({
+      kind: "needs_profit_confirm",
+      fromFood70: 300,
+      fromProfit: 500,
+    });
+
+    expect(
+      evaluateFoodExpenseFunding({
+        amount: 800,
+        foodOpenBalance: 300,
+        profitBalance: 200,
+      })
+    ).toEqual({
+      kind: "blocked",
+      message: "Insufficient amount to add this expense.",
+    });
+
+    // Profit-linked Food Material / Product Material deducts only from Profit, not Food/Product balance
+    const fin: FinanceData = {
+      needsSchemaSetup: false,
+      settings: {
+        id: 1,
+        product_per_box: 20,
+        delivery_per_box: 8,
+        profit_per_box: 100,
+        food_open_pct: 70,
+        food_reserve_pct: 30,
+        updated_at: "2026-12-24",
+      },
+      openingBalances: { product: 500, profit: 5000, food: 200, delivery: 0 },
+      allocations: [],
+      expenses: [
+        {
+          id: "p1",
+          txn_id: "PRF-101",
+          account: "profit",
+          uses_reserve: false,
+          category: "Food Material",
+          party: "Meat Shop",
+          item_name: "Chicken",
+          description: "",
+          quantity: 5,
+          unit: "kg",
+          amount: 1200,
+          expense_date: "2026-12-24",
+          notes: "",
+          bill_path: null,
+          status: "active",
+          removed_reason: null,
+          created_at: "2026-12-24",
+        },
+        {
+          id: "p2",
+          txn_id: "PRF-102",
+          account: "profit",
+          uses_reserve: false,
+          category: "Product Material",
+          party: "Pack Co",
+          item_name: "Boxes",
+          description: "",
+          quantity: 100,
+          unit: "Nos",
+          amount: 600,
+          expense_date: "2026-12-24",
+          notes: "",
+          bill_path: null,
+          status: "active",
+          removed_reason: null,
+          created_at: "2026-12-24",
+        },
+      ],
+      manualIncome: [],
+      dailyFoodChecks: [],
+    };
+
+    expect(computeAccountSummary(fin, "profit").expenses).toBe(1800);
+    expect(computeAccountSummary(fin, "profit").balance).toBe(3200);
+    expect(computeAccountSummary(fin, "food").expenses).toBe(0);
+    expect(computeAccountSummary(fin, "food").balance).toBe(200);
+    expect(computeAccountSummary(fin, "product").expenses).toBe(0);
+    expect(computeAccountSummary(fin, "product").balance).toBe(500);
+    expect(FOOD_NEG_FIX_TXN_ID).toBe("PRF-FIX-FOOD-NEG");
   });
 });

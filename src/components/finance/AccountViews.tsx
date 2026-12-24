@@ -55,6 +55,7 @@ import {
   formatExpenseDetails,
   inDateBounds,
   inRange,
+  isProfitLinkedExpenseFor,
   rangeDates,
   rupee,
   type FinAccount,
@@ -98,6 +99,19 @@ export function AccountDashboard({
         (e) =>
           e.account === account &&
           inDateBounds(e.expense_date, filter?.from, filter?.to)
+      ),
+    [fin?.expenses, account, filter?.from, filter?.to]
+  );
+
+  const recentExpsList = useMemo(
+    () =>
+      (fin?.expenses ?? []).filter(
+        (e) =>
+          e.status === "active" &&
+          inDateBounds(e.expense_date, filter?.from, filter?.to) &&
+          (e.account === account ||
+            ((account === "food" || account === "product") &&
+              isProfitLinkedExpenseFor(e, account)))
       ),
     [fin?.expenses, account, filter?.from, filter?.to]
   );
@@ -274,13 +288,19 @@ export function AccountDashboard({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {exps
-                .filter((e) => e.status === "active")
+              {recentExpsList
                 .slice(0, 8)
                 .map((e) => (
                   <TableRow key={e.id}>
                     <TableCell>{ddmmyyyy(e.expense_date)}</TableCell>
-                    <TableCell>{e.category}</TableCell>
+                    <TableCell>
+                      {e.category}
+                      {e.account === "profit" && account !== "profit" && (
+                        <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-foreground">
+                          Profit
+                        </span>
+                      )}
+                    </TableCell>
                     <TableCell className="max-w-40 truncate">
                       {formatExpenseDetails(e)}
                     </TableCell>
@@ -291,7 +311,7 @@ export function AccountDashboard({
                 ))}
             </TableBody>
           </Table>
-          {!exps.some((e) => e.status === "active") && (
+          {recentExpsList.length === 0 && (
             <Empty>No expenses yet.</Empty>
           )}
         </Card>
@@ -310,7 +330,12 @@ export function ExpenseHistory({
   externalFilter?: FinanceDateFilter;
 }) {
   const { data: fin } = useFinanceData();
-  const exps = (fin?.expenses ?? []).filter((e) => e.account === account);
+  const exps = (fin?.expenses ?? []).filter(
+    (e) =>
+      e.account === account ||
+      ((account === "food" || account === "product") &&
+        isProfitLinkedExpenseFor(e, account))
+  );
   const [q, setQ] = useState("");
   const [range, setRange] = useState<RangeKey>("all");
   const [from, setFrom] = useState("");
@@ -503,7 +528,14 @@ export function ExpenseHistory({
                 >
                   <TableCell className="font-mono text-xs">{e.txn_id}</TableCell>
                   <TableCell>{ddmmyyyy(e.expense_date)}</TableCell>
-                  <TableCell>{e.category}</TableCell>
+                  <TableCell>
+                    {e.category}
+                    {e.account === "profit" && account !== "profit" && (
+                      <span className="ml-1.5 rounded-full bg-accent px-1.5 py-0.5 text-[10px] font-semibold text-accent-foreground">
+                        Paid from Profit
+                      </span>
+                    )}
+                  </TableCell>
                   {account !== "delivery" && (
                     <TableCell>{e.party || "—"}</TableCell>
                   )}
@@ -517,7 +549,11 @@ export function ExpenseHistory({
                   </TableCell>
                   {account === "food" && (
                     <TableCell className="text-xs">
-                      {e.uses_reserve ? "30% Reserve" : "70% Open"}
+                      {e.account === "profit"
+                        ? "30% (Profit)"
+                        : e.uses_reserve
+                          ? "30% Reserve"
+                          : "70% Open"}
                     </TableCell>
                   )}
                   <TableCell>
@@ -560,7 +596,7 @@ export function ExpenseHistory({
           {editing && (
             <ExpenseForm
               key={editing.id}
-              account={account}
+              account={editing.account}
               expense={editing}
               onDone={() => setEditing(null)}
             />
