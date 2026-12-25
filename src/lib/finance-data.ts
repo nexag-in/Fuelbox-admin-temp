@@ -619,31 +619,12 @@ export function computeAccountSummary(
     ? foodExpsAll.filter((e) => inDateBounds(e.expense_date, from, to))
     : foodExpsAll;
 
-  const periodFoodOpenRaw = periodFoodExps
+  const foodOpenExpenses = periodFoodExps
     .filter((e) => !e.uses_reserve)
     .reduce((s, e) => s + Number(e.amount), 0);
-  const periodFoodReserveRaw = periodFoodExps
+  const foodReserveExpenses = periodFoodExps
     .filter((e) => e.uses_reserve)
     .reduce((s, e) => s + Number(e.amount), 0);
-
-  const rawFoodOpenBalance =
-    baseOpening +
-    priorFoodOpenAlloc -
-    priorFoodOpenExp +
-    foodOpenAllocated -
-    periodFoodOpenRaw;
-  const rawFoodReserveBalance =
-    priorFoodReserveAlloc -
-    priorFoodReserveExp +
-    foodReserveAllocated -
-    periodFoodReserveRaw;
-
-  // Any historical 70% Open deficit overflows into Food 30% Reserve (keeping Opening Balance at ₹0)
-  const openOverflowToReserve =
-    rawFoodOpenBalance < 0 ? round2Fin(-rawFoodOpenBalance) : 0;
-  const periodShift = Math.min(periodFoodOpenRaw, openOverflowToReserve);
-  const foodOpenExpenses = round2Fin(periodFoodOpenRaw - periodShift);
-  const foodReserveExpenses = round2Fin(periodFoodReserveRaw + periodShift);
 
   return {
     opening,
@@ -655,8 +636,17 @@ export function computeAccountSummary(
     foodReserveAllocated,
     foodOpenExpenses,
     foodReserveExpenses,
-    foodOpenBalance: round2Fin(rawFoodOpenBalance + openOverflowToReserve),
-    foodReserveBalance: round2Fin(rawFoodReserveBalance - openOverflowToReserve),
+    foodOpenBalance:
+      baseOpening +
+      priorFoodOpenAlloc -
+      priorFoodOpenExp +
+      foodOpenAllocated -
+      foodOpenExpenses,
+    foodReserveBalance:
+      priorFoodReserveAlloc -
+      priorFoodReserveExp +
+      foodReserveAllocated -
+      foodReserveExpenses,
   };
 }
 
@@ -1142,9 +1132,6 @@ export function useSeedProfit12kOnce() {
   }, [fin, qc]);
 }
 
-export const FOOD_NEG_FIX_TXN_ID = "PRF-FIX-FOOD-NEG";
-const NEG_RECONCILE_STORAGE_KEY = "tfbc_neg_balances_reconciled_v1";
-
 const round2Fin = (n: number) => Math.round(n * 100) / 100;
 
 export type FoodFundingDecision =
@@ -1248,79 +1235,4 @@ export async function addFoodExpenseWithProfitFallback(params: {
   );
 
   return { splitToProfit: plan.fromProfit, paidFromFood: plan.fromFood70 };
-}
-
-/**
- * One-time automatic settlement of any pre-existing negative Food or Product balances:
- * - Negative Food balance resets to ₹0 and deducts that exact deficit from Profit.
- * - Negative Product balance resets cleanly to ₹0.
- */
-export async function reconcileNegativeBalancesOnce(
-  fin: FinanceData,
-  useFallback: boolean
-): Promise<boolean> {
-  let changed = false;
-
-  const prodSum = computeAccountSummary(fin, "product");
-  if (prodSum.balance < -0.001) {
-    const prodDeficit = round2Fin(-prodSum.balance);
-    await setOpeningBalance(
-      "product",
-      round2Fin(Number(fin.openingBalances.product ?? 0) + prodDeficit),
-      useFallback
-    );
-    changed = true;
-  }
-
-  return changed;
-}
-
-export function useReconcileNegativeBalancesOnce() {
-  const qc = useQueryClient();
-  const { data: fin } = useFinanceData();
-  const busyRef = useRef(false);
-
-  useEffect(() => {
-    if (!fin || busyRef.current) return;
-    const useFallback = Boolean(fin.needsSchemaSetup);
-    const mode: "db" | "fb" = useFallback ? "fb" : "db";
-    try {
-      const raw = window.localStorage.getItem(NEG_RECONCILE_STORAGE_KEY);
-      if (raw && (JSON.parse(raw) as { db?: boolean; fb?: boolean })[mode]) {
-        const prodBal = computeAccountSummary(fin, "product").balance;
-        if (prodBal >= 0) return;
-      }
-    } catch {
-      // continue check
-    }
-
-    const prodSum = computeAccountSummary(fin, "product");
-    if (prodSum.balance >= 0) {
-      return;
-    }
-
-    busyRef.current = true;
-    (async () => {
-      try {
-        const changed = await reconcileNegativeBalancesOnce(fin, useFallback);
-        try {
-          const raw = window.localStorage.getItem(NEG_RECONCILE_STORAGE_KEY);
-          const parsed = raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
-          window.localStorage.setItem(
-            NEG_RECONCILE_STORAGE_KEY,
-            JSON.stringify({ ...parsed, [mode]: true })
-          );
-        } catch {
-          // ignore
-        }
-        if (changed) {
-          await qc.invalidateQueries({ queryKey: financeKeys.all });
-        }
-      } catch {
-        // retry on next mount if transient error
-      } finally {
-        busyRef.current = false;
-      }
-    })();
-  }, [fin, qc]);
 }

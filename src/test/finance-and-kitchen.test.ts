@@ -30,7 +30,6 @@ import {
 import {
   computeAccountSummary,
   evaluateFoodExpenseFunding,
-  FOOD_NEG_FIX_TXN_ID,
   PROFIT_12K_TXN_ID,
 } from "@/lib/finance-data";
 import type { FinanceData } from "@/lib/finance-data";
@@ -760,8 +759,8 @@ describe("Finance Splits & Kitchen Active Clients", () => {
     expect(computeAccountSummary(fin, "product").expenses).toBe(0);
     expect(computeAccountSummary(fin, "product").balance).toBe(500);
 
-    // Food 70% shortfall overflows into Food 30% Reserve while Opening Balance remains ₹0
-    const foodOverflowFin: FinanceData = {
+    // Raw balances preserve negative values without auto-adjusting Opening Balance or shifting budgets
+    const foodNegFin: FinanceData = {
       ...fin,
       openingBalances: { product: 0, profit: 0, food: 0, delivery: 0 },
       allocations: [
@@ -814,13 +813,12 @@ describe("Finance Splits & Kitchen Active Clients", () => {
         },
       ],
     };
-    const foodSummary = computeAccountSummary(foodOverflowFin, "food");
+    const foodSummary = computeAccountSummary(foodNegFin, "food");
     expect(foodSummary.opening).toBe(0);
-    expect(foodSummary.foodOpenBalance).toBe(0);
-    expect(foodSummary.foodOpenExpenses).toBe(2306);
-    expect(foodSummary.foodReserveExpenses).toBe(245);
-    expect(foodSummary.foodReserveBalance).toBe(743);
+    expect(foodSummary.foodOpenBalance).toBe(-245);
+    expect(foodSummary.foodOpenExpenses).toBe(2551);
+    expect(foodSummary.foodReserveExpenses).toBe(0);
+    expect(foodSummary.foodReserveBalance).toBe(988);
     expect(foodSummary.balance).toBe(743);
-    expect(FOOD_NEG_FIX_TXN_ID).toBe("PRF-FIX-FOOD-NEG");
   });
 });

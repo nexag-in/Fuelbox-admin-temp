@@ -28,7 +28,6 @@ import {
   useClearAllMenusFreshOnce,
 } from "@/lib/client-menus";
 import {
-  useReconcileNegativeBalancesOnce,
   useSeedProfit12kOnce,
 } from "@/lib/finance-data";
 import { cn } from "@/lib/utils";
@@ -63,7 +62,6 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useClearAllMenusFreshOnce();
   useSeedProfit12kOnce();
-  useReconcileNegativeBalancesOnce();
   return (
     <div className="min-h-screen">
       <div className="bg-wine text-wine-foreground">

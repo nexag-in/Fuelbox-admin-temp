@@ -12,13 +12,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Field, PageHeader } from "./FinanceUi";
 import {
   DELIVERY_CATEGORIES,
@@ -30,9 +23,7 @@ import {
 import { todayISO } from "@/lib/schedule";
 import {
   addFinanceExpense,
-  addFoodExpenseWithProfitFallback,
   computeAccountSummary,
-  evaluateFoodExpenseFunding,
   updateFinanceExpense,
   useFinanceData,
   useInvalidateFinance,
@@ -70,7 +61,6 @@ export function ExpenseForm({
 }) {
   const { data: fin } = useFinanceData();
   const s = computeAccountSummary(fin, account);
-  const profitSummary = computeAccountSummary(fin, "profit");
   const invalidate = useInvalidateFinance();
 
   const [f, setF] = useState(
@@ -97,11 +87,6 @@ export function ExpenseForm({
   );
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
-  const [confirmFoodProfit, setConfirmFoodProfit] = useState<{
-    fromFood70: number;
-    fromProfit: number;
-    payload: Parameters<typeof addFinanceExpense>[0];
-  } | null>(null);
 
   const set =
     (k: keyof Omit<typeof f, "usesReserve">) =>
@@ -247,34 +232,15 @@ export function ExpenseForm({
       }
 
       if (account === "food") {
-        if (f.usesReserve) {
-          if (amount > Math.max(0, s.foodReserveBalance) + 0.001) {
-            toast.error("Insufficient amount to add this expense.");
-            return;
-          }
-          const saved = await addFinanceExpense(payload, useFallback);
-          toast.success(`Saved ${saved.txn_id} – ${rupee(amount)} deducted`);
-        } else {
-          const decision = evaluateFoodExpenseFunding({
-            amount,
-            foodOpenBalance: s.foodOpenBalance,
-            profitBalance: profitSummary.balance,
-          });
-          if (decision.kind === "blocked") {
-            toast.error(decision.message);
-            return;
-          }
-          if (decision.kind === "needs_profit_confirm") {
-            setConfirmFoodProfit({
-              fromFood70: decision.fromFood70,
-              fromProfit: decision.fromProfit,
-              payload,
-            });
-            return;
-          }
-          const saved = await addFinanceExpense(payload, useFallback);
-          toast.success(`Saved ${saved.txn_id} – ${rupee(amount)} deducted`);
+        const availableFood = f.usesReserve
+          ? Math.max(0, s.foodReserveBalance)
+          : Math.max(0, s.foodOpenBalance);
+        if (amount > availableFood + 0.001) {
+          toast.error("You don't have the balance.");
+          return;
         }
+        const saved = await addFinanceExpense(payload, useFallback);
+        toast.success(`Saved ${saved.txn_id} – ${rupee(amount)} deducted`);
       } else {
         const saved = await addFinanceExpense(payload, useFallback);
         toast.success(
@@ -295,32 +261,6 @@ export function ExpenseForm({
       onDone?.();
     } catch (err) {
       toast.error((err as Error).message || "Failed to save expense");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function confirmUseProfitForFood() {
-    if (!confirmFoodProfit || !fin || busy) return;
-    setBusy(true);
-    try {
-      const useFallback = Boolean(fin.needsSchemaSetup);
-      const res = await addFoodExpenseWithProfitFallback({
-        fin,
-        input: confirmFoodProfit.payload,
-        allowProfitFallback: true,
-        useFallback,
-      });
-      toast.success(
-        `Saved: ${rupee(res.paidFromFood)} from 70% Food + ${rupee(res.splitToProfit)} from 30% Profit`
-      );
-      setConfirmFoodProfit(null);
-      setF({ ...emptyForm() });
-      setFile(null);
-      invalidate();
-      onDone?.();
-    } catch (err) {
-      toast.error((err as Error).message || "Insufficient amount to add this expense.");
     } finally {
       setBusy(false);
     }
@@ -620,51 +560,6 @@ export function ExpenseForm({
           )}
         </form>
       </div>
-
-      <Dialog
-        open={Boolean(confirmFoodProfit)}
-        onOpenChange={(v) => {
-          if (!v && confirmFoodProfit) {
-            setConfirmFoodProfit(null);
-            toast.error("Insufficient amount to add this expense.");
-          }
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Insufficient Balance in 70%</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-foreground">
-            Insufficient balance in 70%. Do you want to use 30% (Profit) balance?
-          </p>
-          {confirmFoodProfit && (
-            <div className="space-y-1.5 rounded-xl border bg-muted/50 p-3 text-xs">
-              <div className="flex justify-between">
-                <span>Remaining 70% Food Balance used (to ₹0):</span>
-                <strong>{rupee(confirmFoodProfit.fromFood70)}</strong>
-              </div>
-              <div className="flex justify-between">
-                <span>Deducted from 30% (Profit) Balance:</span>
-                <strong>{rupee(confirmFoodProfit.fromProfit)}</strong>
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button
-              variant="outline"
-              onClick={() => {
-                setConfirmFoodProfit(null);
-                toast.error("Insufficient amount to add this expense.");
-              }}
-            >
-              No / Cancel
-            </Button>
-            <Button disabled={busy} onClick={confirmUseProfitForFood}>
-              Yes, Use 30% (Profit)
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
